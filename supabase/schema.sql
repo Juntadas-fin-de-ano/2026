@@ -165,9 +165,11 @@ create policy "public select" on public.runoff_finalists for select using (true)
 drop policy if exists "public insert" on public.runoff_votes;
 create policy "public insert" on public.runoff_votes for insert with check (true);
 
+-- security definer: tiene que poder leer votes (que la anon key no puede leer) para validar vote_id.
 create or replace function public.runoff_votes_check()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
@@ -194,6 +196,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.runoff_votes_check() from public, anon, authenticated;
 
 drop trigger if exists runoff_votes_check on public.runoff_votes;
 create trigger runoff_votes_check
