@@ -743,7 +743,7 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
         value={f.description}
         onChange={(e) => setF({ ...f, description: e.target.value })}
         rows={2}
-        placeholder="Descripción: el chiste del premio. Se ve al votar y en la presentación de la tele."
+        placeholder="Descripción: el chiste del premio. Se ve al votar y en la gala se lee en voz alta."
         className={`${input} py-2 sm:col-span-3`}
       />
       <div className="flex gap-2 sm:col-span-3">

@@ -84,7 +84,7 @@ Para probar desde el celu en la misma red: `npm run dev -- -H 0.0.0.0` y entrá 
 3. Tu celu → `/control?key=…`. Con **Siguiente** avanzás y la tele reacciona al instante. El botón 👁/🙈 muestra u oculta quién gana.
 4. En la tele también se avanza con **Espacio / → / clic** y se vuelve con **←**. **R** reinicia el premio y **F** activa o desactiva la pantalla completa. Los clickers de presentación funcionan (mandan PageDown/PageUp).
 
-Cada premio tiene 6 pasos: presentación → nominados → redoble (pasa solo a la revelación) → ganador → ¿por qué ganó? → gráfico. Después del último premio sale la pantalla final con todos los ganadores. Si se recarga la página, la gala sigue donde estaba, porque la posición vive en `settings`.
+Cada premio tiene 6 pasos: presentación → descripción leída en voz alta → nominados → redoble (pasa solo a la revelación) → ganador → ¿por qué ganó?. La voz es la del navegador (Web Speech API, en español): no hay que configurar nada; en Chrome/Edge suena mejor. Si un premio no tiene descripción, ese paso se saltea. Después del último premio sale la pantalla final con todos los ganadores. Si se recarga la página, la gala sigue donde estaba, porque la posición vive en `settings`.
 
 ## Seguridad
 
@@ -100,5 +100,5 @@ No hay usuarios: alcanza con `ADMIN_KEY`.
 
 En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y, para cada premio, deja como finalistas a los 2 más votados (si hay empate en el segundo puesto entran todos los empatados). Se cierra la votación normal y la página `/` pasa a modo desempate: cada uno elige un finalista por premio, sin "¿por qué?". Si en un premio votaron a una sola persona, se le suma un rival elegido al azar. Los premios sin votos no entran.
 
-- En la gala, el ganador y el gráfico salen de la segunda vuelta (si alguien votó en ella); los nominados y el "¿Por qué ganó?" siguen siendo los de la primera.
+- En la gala, el ganador sale de la segunda vuelta (si alguien votó en ella); los nominados y el "¿Por qué ganó?" siguen siendo los de la primera.
 - Se puede cerrar/reabrir, rearmar con los votos actuales o cancelar (borra finalistas y votos del desempate).

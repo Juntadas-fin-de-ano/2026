@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useShowState } from "@/lib/useShowState";
 import { computeAll, type AwardResult } from "@/lib/results";
-import { isFinal, nextPos, prevPos, stepName } from "@/lib/showFlow";
+import { STEPS, isFinal, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
 import { youtubeId } from "@/lib/media";
 import * as sfx from "@/lib/sfx";
+import { unlockSpeech } from "@/lib/speech";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 import { Backdrop } from "./Backdrop";
-import { ChartScene, DrumrollScene, FinalScene, IntroScene, NomineesScene, RevealScene } from "./Scenes";
+import { DescriptionScene, DrumrollScene, FinalScene, IntroScene, NomineesScene, RevealScene } from "./Scenes";
 import { WhyScene } from "./WhyScene";
 
 export function ShowApp({ adminKey }: { adminKey: string }) {
@@ -24,8 +25,9 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
   const total = results.length;
   const final = isFinal(pos, total);
 
-  const next = useCallback(() => go(nextPos(pos, total)), [go, pos, total]);
-  const prev = useCallback(() => go(prevPos(pos, total)), [go, pos, total]);
+  const skip = useMemo(() => skipEmptyDescriptions(results.map((r) => r.award)), [results]);
+  const next = useCallback(() => go(nextPos(pos, total, skip)), [go, pos, total, skip]);
+  const prev = useCallback(() => go(prevPos(pos, total, skip)), [go, pos, total, skip]);
 
   // Teclado y controles de presentación (los clickers mandan PageDown/PageUp).
   useEffect(() => {
@@ -65,6 +67,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
 
   async function start() {
     sfx.unlock();
+    unlockSpeech();
     try {
       await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
     } catch {}
@@ -105,7 +108,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
           <Preloader results={results} award={pos.award} />
           {!final && (
             <div className="pointer-events-none absolute right-[2vw] bottom-[1.5vh] text-[1.4vh] tracking-widest text-ivory/25">
-              {pos.award + 1}/{total} · {pos.step + 1}/6
+              {pos.award + 1}/{total} · {pos.step + 1}/{STEPS.length}
             </div>
           )}
         </>
@@ -138,8 +141,8 @@ function Scene({
       return <RevealScene result={result} />;
     case "why":
       return <WhyScene result={result} />;
-    case "chart":
-      return <ChartScene result={result} />;
+    case "description":
+      return <DescriptionScene result={result} />;
   }
 }
 

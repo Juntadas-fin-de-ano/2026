@@ -6,6 +6,7 @@ import confetti from "canvas-confetti";
 import type { AwardResult } from "@/lib/results";
 import type { Candidate } from "@/lib/types";
 import * as sfx from "@/lib/sfx";
+import { speak } from "@/lib/speech";
 import { Avatar } from "@/components/shared/Avatar";
 
 const GOLD = ["#e9c46a", "#fbe7a8", "#a8792a", "#fff4cf", "#f6eedb"];
@@ -117,16 +118,6 @@ export function IntroScene({ result, index, total }: { result: AwardResult; inde
         <SplitReveal text={award.title} className="text-gold text-gold-shine" delay={0.9} />
       </h1>
       <GoldRule delay={1.6} />
-      {award.description && (
-        <motion.p
-          className="max-w-[70vw] text-[clamp(1.1rem,3.8vh,6rem)] leading-snug text-ivory/80 text-balance"
-          initial={{ opacity: 0, y: "2vh" }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 2.1, duration: 0.9 }}
-        >
-          {award.description}
-        </motion.p>
-      )}
     </SceneWrap>
   );
 }
@@ -418,83 +409,53 @@ export function RevealScene({ result }: { result: AwardResult }) {
   );
 }
 
-/* ================= f) Gráfico ================= */
+/* ================= a2) Descripción, leída en voz alta ================= */
 
-export function ChartScene({ result }: { result: AwardResult }) {
-  const { tally, winners, total, award } = result;
-  const max = tally[0]?.count ?? 1;
-  const winnerIds = new Set(winners.map((w) => w.id));
-  const n = Math.max(tally.length, 1);
-  const rowH = Math.min(11, 64 / n);
+export function DescriptionScene({ result }: { result: AwardResult }) {
+  const { award } = result;
+  const text = award.description?.trim() || award.title;
+  const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => {
-    sfx.whoosh(0.9);
-    const ts = tally.map((_, i) => setTimeout(() => sfx.tick(1 + i * 0.08), 700 + i * 220));
-    return () => ts.forEach(clearTimeout);
-  }, [tally]);
+    sfx.shimmer();
+    let stop = () => {};
+    // Un respiro para que entre la animación antes de que arranque la voz.
+    const t = setTimeout(() => {
+      setSpeaking(true);
+      stop = speak(text, () => setSpeaking(false));
+    }, 900);
+    return () => {
+      clearTimeout(t);
+      stop();
+    };
+  }, [text]);
 
   return (
-    <SceneWrap className="justify-start">
+    <SceneWrap>
       <Kicker>
-        {award.emoji} {award.title}
+        {award.emoji ?? "🏆"} {award.title}
       </Kicker>
-      <h1 className="mt-[1.5vh] font-display text-[clamp(2.5rem,9vh,14rem)] italic text-gold">
-        {result.round === 2 ? "Así se definió" : "Así votaron"}
-      </h1>
-      {result.round === 2 && (
-        <p className="mt-[1vh] text-[2.6vh] tracking-[0.3em] text-ivory/70 uppercase">⚔️ Segunda vuelta</p>
-      )}
-      <div className="mt-[4vh] flex w-[82vw] flex-col" style={{ gap: `${rowH * 0.25}vh` }}>
-        {tally.length === 0 && <p className="text-[4vh] text-ivory/70">Cero votos. Cero. Ni uno.</p>}
-        {tally.map((t, i) => {
-          const isW = winnerIds.has(t.candidate.id);
-          return (
-            <div key={t.candidate.id} className="flex items-center gap-[1.6vw]" style={{ height: `${rowH}vh` }}>
-              <motion.div
-                className="aspect-square h-[90%] shrink-0 overflow-hidden rounded-full"
-                style={{ boxShadow: isW ? "0 0 0 0.35vh #e9c46a" : "0 0 0 0.15vh rgba(233,196,106,0.3)" }}
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ delay: 0.4 + i * 0.22, type: "spring", stiffness: 200, damping: 15 }}
-              >
-                <Avatar candidate={t.candidate} textClass="text-[3vh]" />
-              </motion.div>
-              <div
-                className={`w-[17vw] shrink-0 truncate text-left font-semibold ${isW ? "text-gold-light" : "text-ivory/80"}`}
-                style={{ fontSize: `${Math.min(4.2, rowH * 0.42)}vh` }}
-              >
-                {t.candidate.name}
-              </div>
-              <div className="relative h-[62%] flex-1">
-                <motion.div
-                  className={`h-full origin-left rounded-r-full ${isW ? "btn-gold" : "bg-[linear-gradient(90deg,#4a3a1e,#8a6a32)]"}`}
-                  style={{ width: `${Math.max(3, (t.count / max) * 100)}%` }}
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ delay: 0.6 + i * 0.22, duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
-                />
-              </div>
-              <motion.div
-                className={`w-[6vw] shrink-0 text-right font-display font-semibold italic ${isW ? "text-gold" : "text-ivory/70"}`}
-                style={{ fontSize: `${Math.min(6, rowH * 0.6)}vh` }}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 1.3 + i * 0.22 }}
-              >
-                {t.count}
-              </motion.div>
-            </div>
-          );
-        })}
-      </div>
+      <GoldRule delay={0.3} width="20vw" />
       <motion.p
-        className="mt-auto text-[2.8vh] text-muted"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.5 + tally.length * 0.22 }}
+        className="max-w-[80vw] font-display text-[clamp(2rem,8vh,13rem)] leading-[1.08] text-balance italic text-ivory"
+        initial={{ opacity: 0, y: "3vh", filter: "blur(1vh)" }}
+        animate={{ opacity: 1, y: 0, filter: "blur(0vh)" }}
+        transition={{ delay: 0.4, duration: 1.1, ease: [0.2, 0.8, 0.2, 1] }}
       >
-        {total} {total === 1 ? "voto" : "votos"} en total
+        <span className="text-gold">“</span>
+        {text}
+        <span className="text-gold">”</span>
       </motion.p>
+      <div className="mt-[5vh] flex h-[6vh] items-center gap-[0.6vw]" aria-hidden>
+        {Array.from({ length: 9 }).map((_, k) => (
+          <motion.span
+            key={k}
+            className="w-[0.5vw] rounded-full bg-gold/70"
+            animate={speaking ? { height: ["1vh", `${2 + ((k * 7) % 5)}vh`, "1vh"] } : { height: "1vh" }}
+            transition={speaking ? { duration: 0.5 + (k % 3) * 0.15, repeat: Infinity, delay: k * 0.05 } : { duration: 0.3 }}
+          />
+        ))}
+      </div>
     </SceneWrap>
   );
 }

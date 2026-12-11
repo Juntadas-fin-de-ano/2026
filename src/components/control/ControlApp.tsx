@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useShowState } from "@/lib/useShowState";
 import { computeAll } from "@/lib/results";
-import { STEPS, STEP_LABELS, isFinal, nextPos, prevPos, stepName } from "@/lib/showFlow";
+import { STEPS, STEP_LABELS, isFinal, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 
@@ -35,7 +35,8 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
   const final = isFinal(pos, total);
   const r = results[pos.award];
   const step = stepName(pos.step);
-  const upcoming = nextPos(pos, total);
+  const skip = skipEmptyDescriptions(results.map((x) => x.award));
+  const upcoming = nextPos(pos, total, skip);
   const upcomingLabel = isFinal(upcoming, total)
     ? "Pantalla final de ganadores"
     : upcoming.award !== pos.award
@@ -172,7 +173,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
           <button
             onClick={() => {
               vibrate();
-              go(prevPos(pos, total));
+              go(prevPos(pos, total, skip));
             }}
             className="min-h-16 rounded-3xl border border-gold/30 bg-smoke/70 text-lg font-semibold active:scale-95"
           >
@@ -192,7 +193,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
             disabled={final}
             onClick={() => {
               vibrate();
-              go(nextPos(pos, total));
+              go(nextPos(pos, total, skip));
             }}
             className="btn-gold col-span-2 min-h-28 rounded-3xl text-3xl font-bold active:scale-[0.98]"
           >
