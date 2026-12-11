@@ -25,6 +25,9 @@ export interface Vote {
   media_url: string | null;
   featured: boolean;
   created_at: string;
+  /** Copia en texto del premio y del votado, la completa un trigger en la base. */
+  award_title?: string | null;
+  candidate_name?: string | null;
 }
 
 export interface Settings {

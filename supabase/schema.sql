@@ -84,6 +84,44 @@ drop policy if exists "public write"  on public.settings;
 create policy "public select" on public.settings for select using (true);
 create policy "public write"  on public.settings for all using (true) with check (true);
 
+-- ---------- Votos en texto plano ----------
+-- El trigger guarda el título del premio y el nombre del votado como texto
+-- en cada voto, así queda legible aunque después se editen premios o candidatos.
+alter table public.votes add column if not exists award_title text;
+alter table public.votes add column if not exists candidate_name text;
+
+create or replace function public.votes_fill_names()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  select a.title into new.award_title from public.awards a where a.id = new.award_id;
+  select c.name into new.candidate_name from public.candidates c where c.id = new.candidate_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists votes_fill_names on public.votes;
+create trigger votes_fill_names
+before insert or update of award_id, candidate_id on public.votes
+for each row execute function public.votes_fill_names();
+
+-- Vista para leer quién votó qué: Table Editor → votos_legibles
+create or replace view public.votos_legibles
+with (security_invoker = on) as
+select
+  v.created_at     as fecha,
+  v.voter_name     as votante,
+  v.award_title    as premio,
+  v.candidate_name as votado,
+  v.content_type   as tipo,
+  v.text           as frase,
+  v.media_url      as archivo_o_link,
+  v.featured       as destacado
+from public.votes v
+order by v.created_at, v.voter_name;
+
 -- ---------- Realtime en settings ----------
 do $$
 begin

@@ -52,7 +52,13 @@ export function VoteApp() {
           const saved = localStorage.getItem(DRAFT_KEY);
           if (saved) {
             const d = JSON.parse(saved) as Draft;
-            setDraft({ ...EMPTY_DRAFT, ...d, stage: Math.min(d.stage ?? -1, a.length) });
+            const known = c.some((x) => x.name === d.voterName);
+            setDraft({
+              ...EMPTY_DRAFT,
+              ...d,
+              voterName: known ? d.voterName : "",
+              stage: known ? Math.min(d.stage ?? -1, a.length) : -1,
+            });
           }
         } catch {}
         setPhase(settings.voting_open ? "voting" : "closed");
@@ -116,6 +122,8 @@ export function VoteApp() {
   if (phase === "sent") return <Sent name={draft.voterName} />;
 
   const { stage } = draft;
+  // El nombre tiene que ser uno de los candidatos (un borrador viejo con texto libre no vale).
+  const voterValid = candidates.some((c) => c.name === draft.voterName);
   const award = stage >= 0 && stage < awards.length ? awards[stage] : null;
   const pick = award ? draft.picks[award.id] : undefined;
 
@@ -149,6 +157,7 @@ export function VoteApp() {
                 onName={(voterName) => setDraft((d) => ({ ...d, voterName }))}
                 votedAt={votedAt}
                 awardsCount={awards.length}
+                candidates={candidates}
               />
             )}
             {award && (
@@ -191,11 +200,15 @@ export function VoteApp() {
           {stage < 0 && (
             <button
               type="button"
-              disabled={awards.length === 0}
+              disabled={awards.length === 0 || !voterValid}
               onClick={() => goTo(0)}
               className="btn-gold min-h-14 flex-1 rounded-full text-lg font-bold"
             >
-              {Object.keys(draft.picks).length > 0 ? "Seguir votando" : "¡Arrancar!"}
+              {!voterValid
+                ? "Elegí quién sos"
+                : Object.keys(draft.picks).length > 0
+                  ? "Seguir votando"
+                  : "¡Arrancar!"}
             </button>
           )}
           {award && (
@@ -251,11 +264,13 @@ function Welcome({
   onName,
   votedAt,
   awardsCount,
+  candidates,
 }: {
   name: string;
   onName: (s: string) => void;
   votedAt: string | null;
   awardsCount: number;
+  candidates: Candidate[];
 }) {
   return (
     <div className="safe-top flex min-h-full flex-col items-center pt-10 text-center">
@@ -286,17 +301,36 @@ function Welcome({
         </div>
       )}
 
-      <label className="mt-8 w-full max-w-sm text-left">
-        <span className="mb-2 block text-sm text-muted">¿Quién sos? (opcional, para la posteridad)</span>
-        <input
-          value={name}
-          onChange={(e) => onName(e.target.value)}
-          maxLength={40}
-          autoComplete="given-name"
-          placeholder="Tu nombre o apodo"
-          className="min-h-14 w-full rounded-2xl border border-gold/30 bg-ink/70 px-4 text-lg text-ivory placeholder:text-muted/60 focus:border-gold focus:outline-none"
-        />
-      </label>
+      <div className="mt-8 w-full max-w-md text-left">
+        <span className="mb-3 block text-center font-display text-2xl italic text-gold">¿Quién sos?</span>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {candidates.map((c) => {
+            const selected = c.name === name;
+            return (
+              <motion.button
+                key={c.id}
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={() => onName(c.name)}
+                aria-pressed={selected}
+                className={`flex min-h-14 items-center gap-2 rounded-2xl p-2 text-left transition ${
+                  selected
+                    ? "bg-gold/15 shadow-[0_0_0_2px_var(--color-gold)]"
+                    : "bg-ink/60 shadow-[0_0_0_1px_rgba(233,196,106,0.25)]"
+                }`}
+              >
+                <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
+                  <Avatar candidate={c} textClass="text-sm" />
+                </span>
+                <span className={`truncate font-semibold ${selected ? "text-gold" : "text-ivory/85"}`}>
+                  {c.name}
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-center text-xs text-muted">Tu voto queda firmado. Nada de esconderse.</p>
+      </div>
     </div>
   );
 }
