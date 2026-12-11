@@ -47,7 +47,7 @@ export function speak(text: string, onEnd?: () => void): () => void {
     } else {
       u.lang = "es-AR";
     }
-    u.rate = 0.95;
+    u.rate = 1.2;
     u.pitch = 1;
     u.onend = () => !cancelled && onEnd?.();
     u.onerror = () => !cancelled && onEnd?.();
