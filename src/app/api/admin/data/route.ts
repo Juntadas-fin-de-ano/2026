@@ -1,0 +1,28 @@
+import { isAdminKey } from "@/lib/adminAuth";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { DEFAULT_SETTINGS } from "@/lib/data";
+
+/** Todos los datos, votos incluidos. Solo con ADMIN_KEY (los votos no se leen con la anon key). */
+export async function GET(req: Request) {
+  if (!isAdminKey(req.headers.get("x-admin-key"))) {
+    return Response.json({ error: "Clave de admin inválida." }, { status: 401 });
+  }
+  const sb = getSupabaseAdmin();
+  const [candidates, awards, votes, settings] = await Promise.all([
+    sb.from("candidates").select("id,name,photo_url,sort_order").order("sort_order").order("name"),
+    sb.from("awards").select("id,title,description,emoji,sort_order").order("sort_order").order("title"),
+    sb.from("votes").select("*").order("created_at"),
+    sb.from("settings").select("id,voting_open,show_award_index,show_step").eq("id", 1).maybeSingle(),
+  ]);
+  const error = candidates.error ?? awards.error ?? votes.error ?? settings.error;
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json(
+    {
+      candidates: candidates.data ?? [],
+      awards: awards.data ?? [],
+      votes: votes.data ?? [],
+      settings: settings.data ?? DEFAULT_SETTINGS,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

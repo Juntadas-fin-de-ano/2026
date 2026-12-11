@@ -4,14 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import type { Award, Candidate } from "@/lib/types";
-import { fetchAwards, fetchCandidates, fetchSettings } from "@/lib/data";
+import { fetchAwards, fetchCandidates, fetchSettings, fetchVoters } from "@/lib/data";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 import { EMPTY_REASON, ReasonPicker, reasonIcon, reasonToRow, type Reason } from "./ReasonPicker";
 
 const DRAFT_KEY = "premios2026-draft";
-const VOTED_KEY = "premios2026-voted";
 
 interface Pick {
   candidateId: string;
@@ -35,7 +34,7 @@ export function VoteApp() {
   const [awards, setAwards] = useState<Award[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [votedAt, setVotedAt] = useState<string | null>(null);
+  const [voters, setVoters] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [dir, setDir] = useState(1);
 
@@ -43,16 +42,21 @@ export function VoteApp() {
     let cancelled = false;
     (async () => {
       try {
-        const [settings, a, c] = await Promise.all([fetchSettings(), fetchAwards(), fetchCandidates()]);
+        const [settings, a, c, done] = await Promise.all([
+          fetchSettings(),
+          fetchAwards(),
+          fetchCandidates(),
+          fetchVoters().catch(() => [] as string[]),
+        ]);
         if (cancelled) return;
         setAwards(a);
         setCandidates(c);
-        setVotedAt(localStorage.getItem(VOTED_KEY));
+        setVoters(done);
         try {
           const saved = localStorage.getItem(DRAFT_KEY);
           if (saved) {
             const d = JSON.parse(saved) as Draft;
-            const known = c.some((x) => x.name === d.voterName);
+            const known = c.some((x) => x.name === d.voterName) && !done.includes(d.voterName);
             setDraft({
               ...EMPTY_DRAFT,
               ...d,
@@ -103,8 +107,21 @@ export function VoteApp() {
           ...reasonToRow(draft.picks[a.id].reason),
         }));
       const { error } = await getSupabase().from("votes").insert(rows);
-      if (error) throw error;
-      localStorage.setItem(VOTED_KEY, new Date().toISOString());
+      if (error) {
+        if (error.code === "23505") {
+          alert(`Ya hay votos a nombre de ${name}. Se vota una sola vez. Si fue un error, pedile a la organización que borre los tuyos.`);
+          setVoters((v) => (name && !v.includes(name) ? [...v, name] : v));
+          setDraft((d) => ({ ...d, voterName: "", stage: -1 }));
+          setPhase("voting");
+          return;
+        }
+        if (error.message?.includes("votar a vos mismo")) {
+          alert("No te podés votar a vos mismo. Revisá tu boleta. 😏");
+          setPhase("voting");
+          return;
+        }
+        throw error;
+      }
       localStorage.removeItem(DRAFT_KEY);
       setPhase("sent");
     } catch (e) {
@@ -123,7 +140,8 @@ export function VoteApp() {
 
   const { stage } = draft;
   // El nombre tiene que ser uno de los candidatos (un borrador viejo con texto libre no vale).
-  const voterValid = candidates.some((c) => c.name === draft.voterName);
+  const voterValid = candidates.some((c) => c.name === draft.voterName) && !voters.includes(draft.voterName);
+  const selfId = candidates.find((c) => c.name === draft.voterName)?.id;
   const award = stage >= 0 && stage < awards.length ? awards[stage] : null;
   const pick = award ? draft.picks[award.id] : undefined;
 
@@ -154,8 +172,17 @@ export function VoteApp() {
             {stage < 0 && (
               <Welcome
                 name={draft.voterName}
-                onName={(voterName) => setDraft((d) => ({ ...d, voterName }))}
-                votedAt={votedAt}
+                onName={(voterName) =>
+                  setDraft((d) => {
+                    // Si ya había elegido a esta persona en algún premio, se borra: no vale votarse.
+                    const meId = candidates.find((c) => c.name === voterName)?.id;
+                    const picks = Object.fromEntries(
+                      Object.entries(d.picks).filter(([, p]) => p.candidateId !== meId),
+                    );
+                    return { ...d, voterName, picks };
+                  })
+                }
+                voters={voters}
                 awardsCount={awards.length}
                 candidates={candidates}
               />
@@ -164,6 +191,7 @@ export function VoteApp() {
               <AwardStep
                 award={award}
                 candidates={candidates}
+                selfId={selfId}
                 pick={pick}
                 onPick={(candidateId) =>
                   setPick(award.id, { candidateId, reason: pick?.reason ?? EMPTY_REASON })
@@ -262,13 +290,13 @@ function Header({ current, total, isSummary }: { current: number; total: number;
 function Welcome({
   name,
   onName,
-  votedAt,
+  voters,
   awardsCount,
   candidates,
 }: {
   name: string;
   onName: (s: string) => void;
-  votedAt: string | null;
+  voters: string[];
   awardsCount: number;
   candidates: Candidate[];
 }) {
@@ -293,27 +321,22 @@ function Welcome({
         <span className="text-muted">Votá con el corazón (y con rencor).</span>
       </p>
 
-      {votedAt && (
-        <div className="mt-6 w-full max-w-sm rounded-2xl border border-gold/30 bg-wine/25 p-4 text-left text-sm">
-          <b className="text-gold">👀 Ojo:</b> desde este celu ya se votó el{" "}
-          {new Date(votedAt).toLocaleDateString("es-AR", { day: "numeric", month: "long" })}. Si
-          votás de nuevo, se suma otra vez. No seas tramposo… o sí, pero que no se note.
-        </div>
-      )}
 
       <div className="mt-8 w-full max-w-md text-left">
         <span className="mb-3 block text-center font-display text-2xl italic text-gold">¿Quién sos?</span>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {candidates.map((c) => {
             const selected = c.name === name;
+            const done = voters.includes(c.name);
             return (
               <motion.button
                 key={c.id}
                 type="button"
-                whileTap={{ scale: 0.95 }}
+                disabled={done}
+                whileTap={done ? undefined : { scale: 0.95 }}
                 onClick={() => onName(c.name)}
                 aria-pressed={selected}
-                className={`flex min-h-14 items-center gap-2 rounded-2xl p-2 text-left transition ${
+                className={`flex min-h-14 items-center gap-2 rounded-2xl p-2 text-left transition disabled:opacity-40 ${
                   selected
                     ? "bg-gold/15 shadow-[0_0_0_2px_var(--color-gold)]"
                     : "bg-ink/60 shadow-[0_0_0_1px_rgba(233,196,106,0.25)]"
@@ -322,14 +345,19 @@ function Welcome({
                 <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
                   <Avatar candidate={c} textClass="text-sm" />
                 </span>
-                <span className={`truncate font-semibold ${selected ? "text-gold" : "text-ivory/85"}`}>
-                  {c.name}
+                <span className="min-w-0">
+                  <span className={`block truncate font-semibold ${selected ? "text-gold" : "text-ivory/85"}`}>
+                    {c.name}
+                  </span>
+                  {done && <span className="block text-[11px] text-muted">Ya votó ✓</span>}
                 </span>
               </motion.button>
             );
           })}
         </div>
-        <p className="mt-3 text-center text-xs text-muted">Tu voto queda firmado. Nada de esconderse.</p>
+        <p className="mt-3 text-center text-xs text-muted">
+          Tu voto queda firmado y se vota una sola vez. Nada de esconderse.
+        </p>
       </div>
     </div>
   );
@@ -338,6 +366,7 @@ function Welcome({
 function AwardStep({
   award,
   candidates,
+  selfId,
   pick,
   onPick,
   onReason,
@@ -345,6 +374,7 @@ function AwardStep({
 }: {
   award: Award;
   candidates: Candidate[];
+  selfId: string | undefined;
   pick: Pick | undefined;
   onPick: (id: string) => void;
   onReason: (r: Reason) => void;
@@ -373,14 +403,16 @@ function AwardStep({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {candidates.map((c) => {
           const selected = pick?.candidateId === c.id;
+          const isSelf = c.id === selfId;
           return (
             <motion.button
               key={c.id}
               type="button"
-              whileTap={{ scale: 0.95 }}
+              disabled={isSelf}
+              whileTap={isSelf ? undefined : { scale: 0.95 }}
               onClick={() => onPick(c.id)}
               aria-pressed={selected}
-              className={`relative overflow-hidden rounded-3xl text-left transition-shadow ${
+              className={`relative overflow-hidden rounded-3xl text-left transition-shadow disabled:opacity-35 disabled:grayscale ${
                 selected
                   ? "shadow-[0_0_0_3px_var(--color-gold),0_12px_40px_-8px_rgba(233,196,106,0.55)]"
                   : "shadow-[0_0_0_1px_rgba(233,196,106,0.2)]"
@@ -393,6 +425,7 @@ function AwardStep({
                 <span className={`block truncate font-semibold ${selected ? "text-gold" : "text-ivory"}`}>
                   {c.name}
                 </span>
+                {isSelf && <span className="block text-xs text-muted">Sos vos 😏</span>}
               </div>
               <AnimatePresence>
                 {selected && (

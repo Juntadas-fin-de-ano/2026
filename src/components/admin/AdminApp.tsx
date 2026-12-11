@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AllData, Award, Candidate, Vote } from "@/lib/types";
-import { fetchAll } from "@/lib/data";
+import { fetchAllAdmin } from "@/lib/data";
 import { adminCall } from "@/lib/adminApi";
 import { computeAwardResult } from "@/lib/results";
 import { compressImage, uploadToR2 } from "@/lib/upload";
@@ -11,9 +11,10 @@ import { STEP_LABELS, stepName } from "@/lib/showFlow";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 
-type Tab = "votos" | "candidatos" | "premios" | "gala";
+type Tab = "votantes" | "votos" | "candidatos" | "premios" | "gala";
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: "votantes", label: "Votantes" },
   { id: "votos", label: "Votos" },
   { id: "candidatos", label: "Candidatos" },
   { id: "premios", label: "Premios" },
@@ -23,24 +24,24 @@ const TABS: { id: Tab; label: string }[] = [
 export function AdminApp({ adminKey }: { adminKey: string }) {
   const [data, setData] = useState<AllData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("votos");
+  const [tab, setTab] = useState<Tab>("votantes");
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(
     () =>
-      fetchAll().then(
+      fetchAllAdmin(adminKey).then(
         (d) => {
           setData(d);
           setError(null);
         },
         (e) => setError(e instanceof Error ? e.message : "Error cargando datos"),
       ),
-    [],
+    [adminKey],
   );
 
   useEffect(() => {
-    fetchAll().then(setData, (e) => setError(e instanceof Error ? e.message : "Error cargando datos"));
-  }, []);
+    fetchAllAdmin(adminKey).then(setData, (e) => setError(e instanceof Error ? e.message : "Error cargando datos"));
+  }, [adminKey]);
 
   const act = useCallback(
     async (body: Record<string, unknown>) => {
@@ -95,6 +96,8 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
               >
                 {t.label}
                 {t.id === "votos" && ` (${data.votes.length})`}
+                {t.id === "votantes" &&
+                  ` (${new Set(data.votes.map((v) => v.voter_name).filter(Boolean)).size}/${data.candidates.length})`}
               </button>
             ))}
           </nav>
@@ -102,6 +105,7 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 pt-5">
+        {tab === "votantes" && <VotersTab data={data} act={act} busy={busy} />}
         {tab === "votos" && <VotesTab data={data} act={act} busy={busy} />}
         {tab === "candidatos" && (
           <CandidatesTab candidates={data.candidates} act={act} adminKey={adminKey} busy={busy} />
@@ -114,6 +118,138 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
 }
 
 type Act = (body: Record<string, unknown>) => Promise<void>;
+
+/* ---------------- Votantes ---------------- */
+
+const REASON_ICON: Record<Vote["content_type"], string> = {
+  text: "💬",
+  image: "📸",
+  video: "🎬",
+  link: "🔗",
+  none: "🤷",
+};
+
+function VotersTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
+  const byVoter = useMemo(() => {
+    const m = new Map<string, Vote[]>();
+    for (const v of data.votes) {
+      if (!v.voter_name) continue;
+      m.set(v.voter_name, [...(m.get(v.voter_name) ?? []), v]);
+    }
+    return m;
+  }, [data.votes]);
+
+  const done = data.candidates.filter((c) => byVoter.has(c.name));
+  const missing = data.candidates.filter((c) => !byVoter.has(c.name));
+  // Votos con un nombre que ya no es candidato (por ejemplo, si se renombró a alguien).
+  const others = [...byVoter.keys()].filter((n) => !data.candidates.some((c) => c.name === n));
+
+  return (
+    <div className="space-y-5">
+      <div className="gold-border rounded-3xl p-4">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="font-display text-2xl italic text-gold">¿Quién falta?</h2>
+          <span className="text-sm text-muted">
+            {done.length} de {data.candidates.length} votaron
+          </span>
+        </div>
+        {missing.length === 0 ? (
+          <p className="text-ivory/80">¡Votaron todos! 🎉</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {missing.map((c) => (
+              <span key={c.id} className="flex items-center gap-2 rounded-full bg-wine/30 py-1 pr-3 pl-1 text-sm">
+                <span className="h-7 w-7 overflow-hidden rounded-full">
+                  <Avatar candidate={c} textClass="text-[10px]" />
+                </span>
+                {c.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {[...done.map((c) => c.name), ...others].map((name) => (
+        <VoterVotes
+          key={name}
+          name={name}
+          votes={byVoter.get(name) ?? []}
+          awards={data.awards}
+          candidates={data.candidates}
+          act={act}
+          busy={busy}
+        />
+      ))}
+    </div>
+  );
+}
+
+function VoterVotes({
+  name,
+  votes,
+  awards,
+  candidates,
+  act,
+  busy,
+}: {
+  name: string;
+  votes: Vote[];
+  awards: Award[];
+  candidates: Candidate[];
+  act: Act;
+  busy: boolean;
+}) {
+  const voter = candidates.find((c) => c.name === name);
+  const byAward = new Map(votes.map((v) => [v.award_id, v]));
+  const candName = (v: Vote) => candidates.find((c) => c.id === v.candidate_id)?.name ?? v.candidate_name ?? "?";
+  const when = votes[0] ? new Date(votes[0].created_at).toLocaleString("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+
+  return (
+    <section className="gold-border rounded-3xl p-4">
+      <div className="mb-3 flex items-center gap-3">
+        <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full">
+          <Avatar candidate={voter ?? { name, photo_url: null }} textClass="text-sm" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-gold">{name}</div>
+          <div className="text-xs text-muted">
+            {votes.length} votos · {when}
+          </div>
+        </div>
+        <button
+          disabled={busy}
+          onClick={() =>
+            confirm(`¿Borrar los ${votes.length} votos de ${name}? Así puede volver a votar. No hay vuelta atrás.`) &&
+            act({ action: "deleteVoterVotes", voterName: name })
+          }
+          className="min-h-11 rounded-full border border-wine px-3 text-xs font-semibold text-red-300"
+        >
+          Borrar sus votos
+        </button>
+      </div>
+      <table className="w-full text-sm">
+        <tbody>
+          {awards.map((a) => {
+            const v = byAward.get(a.id);
+            return (
+              <tr key={a.id} className="border-t border-gold/10">
+                <td className="py-2 pr-2 text-ivory/70">
+                  {a.emoji} {a.title}
+                </td>
+                <td className="py-2 pr-2 text-right font-semibold">
+                  {v ? candName(v) : <span className="text-muted">—</span>}
+                </td>
+                <td className="w-6 py-2 text-right" title={v?.content_type}>
+                  {v ? REASON_ICON[v.content_type] : ""}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
 
 /* ---------------- Votos ---------------- */
 
@@ -438,7 +574,7 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
         value={f.description}
         onChange={(e) => setF({ ...f, description: e.target.value })}
         rows={2}
-        placeholder="Descripción"
+        placeholder="Descripción: el chiste del premio. Se ve al votar y en la presentación de la tele."
         className={`${input} py-2 sm:col-span-3`}
       />
       <div className="flex gap-2 sm:col-span-3">

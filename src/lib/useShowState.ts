@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AllData } from "./types";
-import { fetchAll, subscribeSettings } from "./data";
+import { fetchAllAdmin, subscribeSettings } from "./data";
 import { adminCall } from "./adminApi";
 import { clampPos, type ShowPos } from "./showFlow";
 
@@ -27,11 +27,11 @@ export function useShowState(adminKey: string) {
     [],
   );
 
-  const reload = useCallback(() => fetchAll().then(apply, fail), [apply, fail]);
+  const reload = useCallback(() => fetchAllAdmin(adminKey).then(apply, fail), [adminKey, apply, fail]);
 
   useEffect(() => {
-    fetchAll().then(apply, fail);
-  }, [apply, fail]);
+    fetchAllAdmin(adminKey).then(apply, fail);
+  }, [adminKey, apply, fail]);
 
   useEffect(() => {
     if (!awardsCount) return;

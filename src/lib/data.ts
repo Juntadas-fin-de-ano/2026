@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import type { AllData, Award, Candidate, Settings, Vote } from "./types";
+import type { AllData, Award, Candidate, Settings } from "./types";
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 1,
@@ -28,15 +28,6 @@ export async function fetchAwards(): Promise<Award[]> {
   return data ?? [];
 }
 
-export async function fetchVotes(): Promise<Vote[]> {
-  const { data, error } = await getSupabase()
-    .from("votes")
-    .select("*")
-    .order("created_at");
-  if (error) throw error;
-  return (data ?? []) as Vote[];
-}
-
 export async function fetchSettings(): Promise<Settings> {
   const { data, error } = await getSupabase()
     .from("settings")
@@ -47,14 +38,23 @@ export async function fetchSettings(): Promise<Settings> {
   return (data as Settings | null) ?? DEFAULT_SETTINGS;
 }
 
-export async function fetchAll(): Promise<AllData> {
-  const [candidates, awards, votes, settings] = await Promise.all([
-    fetchCandidates(),
-    fetchAwards(),
-    fetchVotes(),
-    fetchSettings(),
-  ]);
-  return { candidates, awards, votes, settings };
+/** Todos los datos con votos, vía API con ADMIN_KEY (la anon key no puede leer votos). */
+export async function fetchAllAdmin(adminKey: string): Promise<AllData> {
+  const res = await fetch("/api/admin/data", {
+    headers: { "x-admin-key": adminKey },
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
+  return json as AllData;
+}
+
+/** Nombres de quienes ya votaron. */
+export async function fetchVoters(): Promise<string[]> {
+  const res = await fetch("/api/voters", { cache: "no-store" });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
+  return (json.voters ?? []) as string[];
 }
 
 /** Escucha cambios de la fila de settings. Devuelve la función para desuscribirse. */

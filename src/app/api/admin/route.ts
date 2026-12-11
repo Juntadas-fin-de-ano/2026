@@ -1,10 +1,11 @@
 import { isAdminKey } from "@/lib/adminAuth";
-import { getSupabase } from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 type Body =
   | { action: "setVotingOpen"; open: boolean }
   | { action: "setShow"; award: number; step: number }
   | { action: "deleteVote"; id: string }
+  | { action: "deleteVoterVotes"; voterName: string }
   | { action: "setFeatured"; id: string; featured: boolean }
   | { action: "saveCandidate"; id?: string; name: string; photo_url: string | null; sort_order: number }
   | { action: "deleteCandidate"; id: string }
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     return bad("JSON inválido.");
   }
 
-  const sb = getSupabase();
+  const sb = getSupabaseAdmin();
   const now = new Date().toISOString();
   let error: { message: string } | null = null;
 
@@ -52,6 +53,10 @@ export async function POST(req: Request) {
       break;
     case "deleteVote":
       ({ error } = await sb.from("votes").delete().eq("id", body.id));
+      break;
+    case "deleteVoterVotes":
+      if (!body.voterName) return bad("Falta el nombre.");
+      ({ error } = await sb.from("votes").delete().eq("voter_name", body.voterName));
       break;
     case "setFeatured":
       ({ error } = await sb.from("votes").update({ featured: !!body.featured }).eq("id", body.id));
