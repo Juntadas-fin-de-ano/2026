@@ -372,6 +372,9 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
 
 /* ---------------- Segunda vuelta ---------------- */
 
+const versus = (cs: Candidate[]) =>
+  cs.length === 1 ? `${cs[0].name} vs 🎲 alguien al azar` : cs.map((c) => c.name).join(" vs ");
+
 function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
   const byId = new Map(data.candidates.map((c) => [c.id, c]));
   const active = data.finalists.length > 0;
@@ -395,10 +398,10 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
 
   function start() {
     if (preview.length === 0) {
-      alert("No hay ningún premio con al menos 2 votados para desempatar.");
+      alert("Todavía no hay votos para armar la segunda vuelta.");
       return;
     }
-    const list = preview.map((p) => `• ${p.award.title}: ${p.finalists.map((c) => c.name).join(" vs ")}`).join("\n");
+    const list = preview.map((p) => `• ${p.award.title}: ${versus(p.finalists)}`).join("\n");
     const warn = active ? "\n\nOjo: se borran los votos que ya haya en la segunda vuelta actual." : "";
     if (
       confirm(
@@ -424,7 +427,7 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
         <>
           <p className="mb-3 text-sm text-ivory/80">
             Todos vuelven a votar, pero solo entre los 2 más votados de cada premio (o más, si hay empate en el
-            segundo puesto). Sin &quot;¿por qué?&quot;: en la gala se usan los contenidos de la primera vuelta.
+            segundo puesto). Si en un premio votaron a uno solo, se le suma un rival al azar. Sin &quot;¿por qué?&quot;: en la gala se usan los contenidos de la primera vuelta.
           </p>
           {preview.length > 0 && (
             <ul className="mb-3 space-y-1 text-sm">
@@ -433,7 +436,7 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
                   <span className="text-muted">
                     {p.award.emoji} {p.award.title}:
                   </span>{" "}
-                  <b>{p.finalists.map((c) => c.name).join(" vs ")}</b>
+                  <b>{versus(p.finalists)}</b>
                 </li>
               ))}
             </ul>

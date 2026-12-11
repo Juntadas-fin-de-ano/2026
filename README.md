@@ -98,7 +98,7 @@ No hay usuarios: alcanza con `ADMIN_KEY`.
 
 ## Segunda vuelta
 
-En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y, para cada premio, deja como finalistas a los 2 más votados (si hay empate en el segundo puesto entran todos los empatados). Se cierra la votación normal y la página `/` pasa a modo desempate: cada uno elige un finalista por premio, sin "¿por qué?". Los premios con un solo votado no entran.
+En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y, para cada premio, deja como finalistas a los 2 más votados (si hay empate en el segundo puesto entran todos los empatados). Se cierra la votación normal y la página `/` pasa a modo desempate: cada uno elige un finalista por premio, sin "¿por qué?". Si en un premio votaron a una sola persona, se le suma un rival elegido al azar. Los premios sin votos no entran.
 
 - En la gala, el ganador y el gráfico salen de la segunda vuelta (si alguien votó en ella); los nominados y el "¿Por qué ganó?" siguen siendo los de la primera.
 - Se puede cerrar/reabrir, rearmar con los votos actuales o cancelar (borra finalistas y votos del desempate).

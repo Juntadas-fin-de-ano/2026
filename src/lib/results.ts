@@ -36,14 +36,15 @@ function tallyOf(
 
 /**
  * Quiénes pasan a la segunda vuelta: los 2 más votados, más todos los empatados
- * con el segundo lugar. Si solo una persona recibió votos, no hay balotaje.
+ * con el segundo lugar. Si solo una persona recibió votos devuelve solo a esa
+ * (el servidor le suma un rival al azar). Si nadie votó, vacío.
  */
 export function pickFinalists(awardId: string, votes: Vote[], candidates: Candidate[]): Candidate[] {
   const t = tallyOf(
     votes.filter((v) => v.award_id === awardId),
     candidates,
   );
-  if (t.length < 2) return [];
+  if (t.length < 2) return t.map((x) => x.candidate);
   const cutoff = t[1].count;
   return t.filter((x) => x.count >= cutoff).map((x) => x.candidate);
 }

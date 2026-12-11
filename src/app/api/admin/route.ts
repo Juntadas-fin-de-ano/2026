@@ -105,13 +105,17 @@ export async function POST(req: Request) {
       ]);
       error = votes.error ?? candidates.error ?? awards.error;
       if (error) break;
-      const rows = (awards.data ?? []).flatMap((a) =>
-        pickFinalists(a.id, (votes.data ?? []) as Vote[], (candidates.data ?? []) as Candidate[]).map((c) => ({
-          award_id: a.id,
-          candidate_id: c.id,
-        })),
-      );
-      if (rows.length === 0) return bad("No hay ningún premio con al menos 2 votados para desempatar.");
+      const all = (candidates.data ?? []) as Candidate[];
+      const rows = (awards.data ?? []).flatMap((a) => {
+        const picked = pickFinalists(a.id, (votes.data ?? []) as Vote[], all);
+        // Si votaron a uno solo, se le suma un rival al azar.
+        if (picked.length === 1) {
+          const others = all.filter((c) => c.id !== picked[0].id);
+          if (others.length > 0) picked.push(others[Math.floor(Math.random() * others.length)]);
+        }
+        return picked.length >= 2 ? picked.map((c) => ({ award_id: a.id, candidate_id: c.id })) : [];
+      });
+      if (rows.length === 0) return bad("Todavía no hay votos para armar la segunda vuelta.");
       ({ error } = await sb.from("runoff_votes").delete().not("id", "is", null));
       if (error) break;
       ({ error } = await sb.from("runoff_finalists").delete().not("award_id", "is", null));
