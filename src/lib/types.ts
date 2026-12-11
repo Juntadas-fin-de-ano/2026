@@ -7,12 +7,23 @@ export interface Candidate {
   sort_order: number;
 }
 
+/** Qué se pide además del voto: nada ("porque sí"), frase, video, o frase o video. */
+export type ReasonMode = "none" | "text" | "video" | "text_video";
+
+export const REASON_MODE_LABELS: Record<ReasonMode, string> = {
+  none: "Solo voto (porque sí)",
+  text: "Frase",
+  video: "Video",
+  text_video: "Frase o video",
+};
+
 export interface Award {
   id: string;
   title: string;
   description: string | null;
   emoji: string | null;
   sort_order: number;
+  reason_mode: ReasonMode;
 }
 
 export interface Vote {

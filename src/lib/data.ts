@@ -22,7 +22,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
 export async function fetchAwards(): Promise<Award[]> {
   const { data, error } = await getSupabase()
     .from("awards")
-    .select("id,title,description,emoji,sort_order")
+    .select("id,title,description,emoji,sort_order,reason_mode")
     .order("sort_order")
     .order("title");
   if (error) throw error;

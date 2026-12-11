@@ -18,6 +18,7 @@ type Body =
       description: string | null;
       emoji: string | null;
       sort_order: number;
+      reason_mode?: string;
     }
   | { action: "deleteAward"; id: string }
   | { action: "startRunoff" }
@@ -87,6 +88,9 @@ export async function POST(req: Request) {
         description: body.description?.trim() || null,
         emoji: body.emoji?.trim() || null,
         sort_order: body.sort_order ?? 0,
+        reason_mode: ["none", "text", "video", "text_video"].includes(body.reason_mode ?? "")
+          ? body.reason_mode
+          : "none",
       };
       ({ error } = body.id
         ? await sb.from("awards").update(row).eq("id", body.id)

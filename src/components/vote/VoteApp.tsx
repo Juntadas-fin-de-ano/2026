@@ -7,7 +7,7 @@ import { fetchAwards, fetchCandidates, fetchSettings, fetchVoters } from "@/lib/
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
-import { EMPTY_REASON, ReasonPicker, reasonIcon, reasonToRow, type Reason } from "./ReasonPicker";
+import { EMPTY_REASON, ReasonPicker, reasonComplete, reasonIcon, reasonToRow, type Reason } from "./ReasonPicker";
 import { Closed, NamePicker, Sent } from "./common";
 import { RunoffApp } from "./RunoffApp";
 
@@ -109,7 +109,7 @@ export function VoteApp() {
           award_id: a.id,
           candidate_id: draft.picks[a.id].candidateId,
           voter_name: name,
-          ...reasonToRow(draft.picks[a.id].reason),
+          ...reasonToRow(draft.picks[a.id].reason, a.reason_mode),
         }));
       const { error } = await getSupabase().from("votes").insert(rows);
       if (error) {
@@ -248,17 +248,31 @@ export function VoteApp() {
           {award && (
             <button
               type="button"
-              disabled={!pick || uploading}
+              disabled={!pick || uploading || !reasonComplete(pick.reason, award.reason_mode)}
               onClick={() => goTo(stage + 1)}
               className="btn-gold min-h-14 flex-1 rounded-full text-lg font-bold"
             >
-              {uploading ? "Subiendo…" : !pick ? "Elegí a alguien" : stage === awards.length - 1 ? "Ver resumen" : "Siguiente"}
+              {uploading
+                ? "Subiendo…"
+                : !pick
+                  ? "Elegí a alguien"
+                  : !reasonComplete(pick.reason, award.reason_mode)
+                    ? award.reason_mode === "text"
+                      ? "Falta la frase"
+                      : award.reason_mode === "video"
+                        ? "Falta el video"
+                        : "Falta la frase o el video"
+                    : stage === awards.length - 1 ? "Ver resumen" : "Siguiente"}
             </button>
           )}
           {stage >= awards.length && (
             <button
               type="button"
-              disabled={phase === "sending" || Object.keys(draft.picks).length === 0}
+              disabled={
+                phase === "sending" ||
+                Object.keys(draft.picks).length === 0 ||
+                awards.some((a) => draft.picks[a.id] && !reasonComplete(draft.picks[a.id].reason, a.reason_mode))
+              }
               onClick={submit}
               className="btn-gold min-h-14 flex-1 rounded-full text-lg font-bold"
             >
@@ -419,7 +433,7 @@ function AwardStep({
         })}
       </div>
 
-      {pick && (
+      {pick && award.reason_mode !== "none" && (
         <motion.div
           ref={reasonRef}
           initial={{ opacity: 0, y: 20 }}
@@ -428,6 +442,7 @@ function AwardStep({
         >
           <ReasonPicker
             awardId={award.id}
+            mode={award.reason_mode}
             value={pick.reason}
             onChange={onReason}
             onUploadingChange={onUploadingChange}
@@ -483,7 +498,11 @@ function Summary({
                     {c ? c.name : "Sin votar"}
                   </div>
                 </div>
-                {p && <span className="text-xl" aria-hidden>{reasonIcon(p.reason)}</span>}
+                {p && a.reason_mode !== "none" && (
+                  <span className="text-xl" aria-hidden>
+                    {reasonComplete(p.reason, a.reason_mode) ? reasonIcon(p.reason, a.reason_mode) : "⚠️"}
+                  </span>
+                )}
               </button>
             </li>
           );

@@ -183,7 +183,8 @@ export function RunoffApp() {
                   {items.length === 1 ? "Un premio quedó" : `${items.length} premios quedaron`} peleados.
                   <br />
                   <span className="text-muted">
-                    Ahora elegís la mejor frase o video de los finalistas. El que elijas suma para su candidato.
+                    Ahora elegís solo entre los finalistas. Donde hay frases o videos, elegís el mejor y suma para su
+                    candidato.
                   </span>
                 </p>
                 <div className="mt-8 w-full max-w-md text-left">
@@ -208,7 +209,7 @@ export function RunoffApp() {
                   Desempate
                 </h2>
                 <p className="mb-6 text-center text-muted">
-                  {draft.voterName}, elegí la mejor frase o video de cada premio. Suma para su candidato.
+                  {draft.voterName}, elegí uno por premio. Si hay frases o videos, el que elijas suma para su candidato.
                 </p>
                 <div className="space-y-6">
                   {items.map((it) => (
@@ -328,7 +329,16 @@ function RunoffCard({
                     onSelect={() => onPick({ candidateId: c.id, voteId: null })}
                   >
                     <p className="text-ivory/70">
-                      Nadie mandó frase ni video. Votar a <b>{c.name}</b> igual.
+                      {award.reason_mode === "none" ? (
+                        <>
+                          Votar a <b>{c.name}</b>
+                        </>
+                      ) : (
+                        <>
+                          Nadie mandó {award.reason_mode === "text" ? "frase" : award.reason_mode === "video" ? "video" : "frase ni video"}.
+                          Votar a <b>{c.name}</b> igual.
+                        </>
+                      )}
                     </p>
                   </OptionCard>
                 ) : (

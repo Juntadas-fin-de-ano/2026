@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { ContentType } from "@/lib/types";
+import type { ContentType, ReasonMode } from "@/lib/types";
 import { uploadToR2 } from "@/lib/upload";
 import { MAX_VIDEO_BYTES, VIDEO_TYPES } from "@/lib/limits";
 
@@ -25,8 +25,24 @@ export const EMPTY_REASON: Reason = {
 const TABS: { id: ContentType; label: string; icon: string }[] = [
   { id: "text", label: "Frase", icon: "💬" },
   { id: "video", label: "Video", icon: "🎬" },
-  { id: "none", label: "Solo porque sí", icon: "🤷" },
 ];
+
+/** Tipos de respuesta que acepta cada modo de premio. */
+export function allowedTypes(mode: ReasonMode): ContentType[] {
+  return mode === "text" ? ["text"] : mode === "video" ? ["video"] : mode === "text_video" ? ["text", "video"] : [];
+}
+
+/** Ajusta el tipo elegido a lo que permite el premio. */
+export function normalizeReason(r: Reason, mode: ReasonMode): Reason {
+  const allowed = allowedTypes(mode);
+  if (allowed.length === 0) return { ...r, type: "none" };
+  return allowed.includes(r.type) ? r : { ...r, type: allowed[0] };
+}
+
+/** ¿Ya completó lo que pide el premio? */
+export function reasonComplete(r: Reason, mode: ReasonMode): boolean {
+  return mode === "none" || reasonToRow(r, mode).content_type !== "none";
+}
 
 const TEXT_MAX = 280;
 
@@ -41,12 +57,15 @@ function guessType(file: File): string {
 
 interface Props {
   awardId: string;
+  mode: ReasonMode;
   value: Reason;
   onChange: (r: Reason) => void;
   onUploadingChange: (uploading: boolean) => void;
 }
 
-export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Props) {
+export function ReasonPicker({ awardId, mode, value: raw, onChange, onUploadingChange }: Props) {
+  const value = normalizeReason(raw, mode);
+  const tabs = TABS.filter((t) => allowedTypes(mode).includes(t.id));
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tooBigVideo, setTooBigVideo] = useState(false);
@@ -95,12 +114,14 @@ export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Pr
   return (
     <div className="gold-border rounded-3xl p-4">
       <div className="mb-3 flex items-baseline justify-between">
-        <h3 className="font-display text-2xl italic text-gold">¿Por qué?</h3>
-        <span className="text-xs uppercase tracking-[0.2em] text-muted">opcional</span>
+        <h3 className="font-display text-2xl italic text-gold">
+          {mode === "text" ? "¿Qué frase?" : mode === "video" ? "¿Qué video?" : "¿Por qué?"}
+        </h3>
+        <span className="text-xs uppercase tracking-[0.2em] text-muted">obligatorio</span>
       </div>
 
-      <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
-        {TABS.map((t) => {
+      <div className={`no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 ${tabs.length < 2 ? "hidden" : ""}`}>
+        {tabs.map((t) => {
           const active = value.type === t.id;
           return (
             <button
@@ -152,11 +173,6 @@ export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Pr
             />
           )}
 
-          {value.type === "none" && (
-            <p className="py-2 text-center text-muted">
-              Porque sí. No hace falta explicar lo obvio. 🤷
-            </p>
-          )}
         </motion.div>
       </AnimatePresence>
 
@@ -251,17 +267,21 @@ function MediaPane({
 }
 
 /** Convierte lo que eligió en las columnas de la tabla votes. */
-export function reasonToRow(r: Reason): {
+export function reasonToRow(
+  raw: Reason,
+  mode: ReasonMode,
+): {
   content_type: ContentType;
   text: string | null;
   media_url: string | null;
 } {
+  const r = normalizeReason(raw, mode);
   if (r.type === "text" && r.text.trim()) return { content_type: "text", text: r.text.trim(), media_url: null };
   if (r.type === "video" && r.videoUrl) return { content_type: "video", text: null, media_url: r.videoUrl };
   return { content_type: "none", text: null, media_url: null };
 }
 
-export function reasonIcon(r: Reason): string {
-  const row = reasonToRow(r);
+export function reasonIcon(r: Reason, mode: ReasonMode): string {
+  const row = reasonToRow(r, mode);
   return { text: "💬", image: "📸", video: "🎬", link: "🔗", none: "🤷" }[row.content_type];
 }

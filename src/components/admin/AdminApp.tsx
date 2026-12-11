@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AllData, Award, Candidate, Vote } from "@/lib/types";
+import { REASON_MODE_LABELS, type AllData, type Award, type Candidate, type ReasonMode, type Vote } from "@/lib/types";
 import { fetchAllAdmin } from "@/lib/data";
 import { adminCall } from "@/lib/adminApi";
 import { computeAwardResult, pickFinalists } from "@/lib/results";
@@ -712,7 +712,14 @@ function AwardsTab({ awards, act, busy }: { awards: Award[]; act: Act; busy: boo
       <button
         disabled={busy}
         onClick={() =>
-          act({ action: "saveAward", title: "Nuevo premio", description: null, emoji: "🏆", sort_order: awards.length + 1 })
+          act({
+            action: "saveAward",
+            title: "Nuevo premio",
+            description: null,
+            emoji: "🏆",
+            sort_order: awards.length + 1,
+            reason_mode: "none",
+          })
         }
         className="min-h-12 w-full rounded-2xl border border-dashed border-gold/40 font-semibold text-gold"
       >
@@ -728,12 +735,14 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
     description: award.description ?? "",
     emoji: award.emoji ?? "",
     sort_order: award.sort_order,
+    reason_mode: award.reason_mode,
   });
   const dirty =
     f.title !== award.title ||
     f.description !== (award.description ?? "") ||
     f.emoji !== (award.emoji ?? "") ||
-    f.sort_order !== award.sort_order;
+    f.sort_order !== award.sort_order ||
+    f.reason_mode !== award.reason_mode;
   const input =
     "min-h-11 rounded-xl border border-gold/25 bg-ink/70 px-3 text-ivory focus:border-gold focus:outline-none";
 
@@ -760,6 +769,20 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
         placeholder="Descripción: el chiste del premio. Se ve al votar y en la gala se lee en voz alta."
         className={`${input} py-2 sm:col-span-3`}
       />
+      <label className="flex items-center gap-2 text-sm text-muted sm:col-span-3">
+        Al votar se pide:
+        <select
+          value={f.reason_mode}
+          onChange={(e) => setF({ ...f, reason_mode: e.target.value as ReasonMode })}
+          className={`${input} flex-1 text-sm`}
+        >
+          {(Object.keys(REASON_MODE_LABELS) as ReasonMode[]).map((m) => (
+            <option key={m} value={m}>
+              {REASON_MODE_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="flex gap-2 sm:col-span-3">
         <button
           disabled={!dirty || busy}

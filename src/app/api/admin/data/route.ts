@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   const sb = getSupabaseAdmin();
   const [candidates, awards, votes, settings, finalists, runoffVotes] = await Promise.all([
     sb.from("candidates").select("id,name,photo_url,sort_order").order("sort_order").order("name"),
-    sb.from("awards").select("id,title,description,emoji,sort_order").order("sort_order").order("title"),
+    sb.from("awards").select("id,title,description,emoji,sort_order,reason_mode").order("sort_order").order("title"),
     sb.from("votes").select("*").order("created_at"),
     sb.from("settings").select("id,voting_open,runoff_open,show_award_index,show_step").eq("id", 1).maybeSingle(),
     sb.from("runoff_finalists").select("award_id,candidate_id"),

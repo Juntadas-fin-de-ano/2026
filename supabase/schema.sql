@@ -21,8 +21,13 @@ create table if not exists public.awards (
   description  text,
   emoji        text,
   sort_order   int  not null default 0,
+  -- Qué se pide además del voto: none (porque sí), text (frase), video, text_video (frase o video).
+  reason_mode  text not null default 'none' check (reason_mode in ('none', 'text', 'video', 'text_video')),
   created_at   timestamptz not null default now()
 );
+
+alter table public.awards add column if not exists reason_mode text not null default 'none'
+  check (reason_mode in ('none', 'text', 'video', 'text_video'));
 
 -- ---------- Votos ----------
 create table if not exists public.votes (

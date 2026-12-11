@@ -96,6 +96,10 @@ No hay usuarios: alcanza con `ADMIN_KEY`.
 - En la base: un voto por persona y por premio (índice único), y nadie se puede votar a sí mismo (trigger).
 - Para ver quién votó qué: Supabase → Table Editor → `votos_legibles` (y `segunda_vuelta_legible`). El admin no lo muestra: la pestaña **Votantes** solo dice quién votó y quién falta.
 
+## Cómo se vota cada premio
+
+Cada premio tiene un campo **"Al votar se pide"** en /admin → Premios: *Solo voto (porque sí)*, *Frase*, *Video* o *Frase o video*. Si pide frase o video, es obligatorio para pasar al siguiente premio. Los videos se suben (hasta 50 MB); no hay imágenes ni links.
+
 ## Segunda vuelta
 
 En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y, para cada premio, deja como finalistas a los 2 más votados (si hay empate en el segundo puesto entran todos los empatados). Se cierra la votación normal y la página `/` pasa a modo desempate: por cada premio se muestran las frases y videos que mandaron en la primera vuelta para los finalistas, y cada uno elige el mejor; eso suma un voto para su candidato. Si un finalista no tiene ninguno, se lo puede votar igual. Si en un premio votaron a una sola persona, se le suma un rival elegido al azar. Los premios sin votos no entran.
