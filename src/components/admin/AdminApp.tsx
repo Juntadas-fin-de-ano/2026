@@ -120,21 +120,15 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
 type Act = (body: Record<string, unknown>) => Promise<void>;
 
 /* ---------------- Votantes ---------------- */
-
-const REASON_ICON: Record<Vote["content_type"], string> = {
-  text: "💬",
-  image: "📸",
-  video: "🎬",
-  link: "🔗",
-  none: "🤷",
-};
+// Anónimo a propósito: muestra QUIÉN votó y quién falta, nunca QUÉ votó cada uno.
 
 function VotersTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
   const byVoter = useMemo(() => {
-    const m = new Map<string, Vote[]>();
+    const m = new Map<string, { count: number; at: string }>();
     for (const v of data.votes) {
       if (!v.voter_name) continue;
-      m.set(v.voter_name, [...(m.get(v.voter_name) ?? []), v]);
+      const cur = m.get(v.voter_name);
+      m.set(v.voter_name, { count: (cur?.count ?? 0) + 1, at: cur?.at ?? v.created_at });
     }
     return m;
   }, [data.votes]);
@@ -144,110 +138,83 @@ function VotersTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean
   // Votos con un nombre que ya no es candidato (por ejemplo, si se renombró a alguien).
   const others = [...byVoter.keys()].filter((n) => !data.candidates.some((c) => c.name === n));
 
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
   return (
     <div className="space-y-5">
       <div className="gold-border rounded-3xl p-4">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-2xl italic text-gold">¿Quién falta?</h2>
+        <div className="mb-1 flex items-baseline justify-between">
+          <h2 className="font-display text-2xl italic text-gold">Votantes</h2>
           <span className="text-sm text-muted">
             {done.length} de {data.candidates.length} votaron
           </span>
         </div>
+        <div className="mb-4 h-2 overflow-hidden rounded-full bg-smoke">
+          <div
+            className="btn-gold h-full rounded-full"
+            style={{ width: `${data.candidates.length ? (done.length / data.candidates.length) * 100 : 0}%` }}
+          />
+        </div>
+        <p className="text-xs text-muted">El voto es secreto: acá solo se ve si cada uno votó o no.</p>
+      </div>
+
+      <section className="gold-border rounded-3xl p-4">
+        <h3 className="mb-3 font-semibold text-red-200">Faltan ({missing.length})</h3>
         {missing.length === 0 ? (
           <p className="text-ivory/80">¡Votaron todos! 🎉</p>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <ul className="grid gap-2 sm:grid-cols-2">
             {missing.map((c) => (
-              <span key={c.id} className="flex items-center gap-2 rounded-full bg-wine/30 py-1 pr-3 pl-1 text-sm">
-                <span className="h-7 w-7 overflow-hidden rounded-full">
-                  <Avatar candidate={c} textClass="text-[10px]" />
+              <li key={c.id} className="flex items-center gap-3 rounded-2xl bg-wine/25 p-2">
+                <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
+                  <Avatar candidate={c} textClass="text-xs" />
                 </span>
-                {c.name}
-              </span>
+                <span className="font-semibold">{c.name}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </section>
 
-      {[...done.map((c) => c.name), ...others].map((name) => (
-        <VoterVotes
-          key={name}
-          name={name}
-          votes={byVoter.get(name) ?? []}
-          awards={data.awards}
-          candidates={data.candidates}
-          act={act}
-          busy={busy}
-        />
-      ))}
+      <section className="gold-border rounded-3xl p-4">
+        <h3 className="mb-3 font-semibold text-gold">Ya votaron ({done.length + others.length})</h3>
+        {done.length + others.length === 0 ? (
+          <p className="text-muted">Todavía nadie.</p>
+        ) : (
+          <ul className="space-y-2">
+            {[...done.map((c) => ({ name: c.name, c })), ...others.map((name) => ({ name, c: undefined }))].map(
+              ({ name, c }) => {
+                const info = byVoter.get(name)!;
+                return (
+                  <li key={name} className="flex items-center gap-3 rounded-2xl bg-ink/60 p-2">
+                    <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
+                      <Avatar candidate={c ?? { name, photo_url: null }} textClass="text-xs" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold">
+                        {name} <span className="text-gold">✓</span>
+                      </div>
+                      <div className="text-xs text-muted">{fmt(info.at)}</div>
+                    </div>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        confirm(`¿Borrar todos los votos de ${name}? Así puede volver a votar. No hay vuelta atrás.`) &&
+                        act({ action: "deleteVoterVotes", voterName: name })
+                      }
+                      className="min-h-11 rounded-full border border-wine px-3 text-xs font-semibold text-red-300"
+                    >
+                      Que vuelva a votar
+                    </button>
+                  </li>
+                );
+              },
+            )}
+          </ul>
+        )}
+      </section>
     </div>
-  );
-}
-
-function VoterVotes({
-  name,
-  votes,
-  awards,
-  candidates,
-  act,
-  busy,
-}: {
-  name: string;
-  votes: Vote[];
-  awards: Award[];
-  candidates: Candidate[];
-  act: Act;
-  busy: boolean;
-}) {
-  const voter = candidates.find((c) => c.name === name);
-  const byAward = new Map(votes.map((v) => [v.award_id, v]));
-  const candName = (v: Vote) => candidates.find((c) => c.id === v.candidate_id)?.name ?? v.candidate_name ?? "?";
-  const when = votes[0] ? new Date(votes[0].created_at).toLocaleString("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-
-  return (
-    <section className="gold-border rounded-3xl p-4">
-      <div className="mb-3 flex items-center gap-3">
-        <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full">
-          <Avatar candidate={voter ?? { name, photo_url: null }} textClass="text-sm" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold text-gold">{name}</div>
-          <div className="text-xs text-muted">
-            {votes.length} votos · {when}
-          </div>
-        </div>
-        <button
-          disabled={busy}
-          onClick={() =>
-            confirm(`¿Borrar los ${votes.length} votos de ${name}? Así puede volver a votar. No hay vuelta atrás.`) &&
-            act({ action: "deleteVoterVotes", voterName: name })
-          }
-          className="min-h-11 rounded-full border border-wine px-3 text-xs font-semibold text-red-300"
-        >
-          Borrar sus votos
-        </button>
-      </div>
-      <table className="w-full text-sm">
-        <tbody>
-          {awards.map((a) => {
-            const v = byAward.get(a.id);
-            return (
-              <tr key={a.id} className="border-t border-gold/10">
-                <td className="py-2 pr-2 text-ivory/70">
-                  {a.emoji} {a.title}
-                </td>
-                <td className="py-2 pr-2 text-right font-semibold">
-                  {v ? candName(v) : <span className="text-muted">—</span>}
-                </td>
-                <td className="w-6 py-2 text-right" title={v?.content_type}>
-                  {v ? REASON_ICON[v.content_type] : ""}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </section>
   );
 }
 
@@ -339,7 +306,6 @@ function VoteItem({
       <div className="mb-2 flex items-center justify-between gap-2 text-sm">
         <span>
           <b className="text-gold">{candidate?.name ?? "?"}</b>
-          <span className="text-muted"> · por {vote.voter_name || "anónimo"}</span>
         </span>
       </div>
       <VotePreview vote={vote} />
