@@ -33,8 +33,23 @@ export interface Vote {
 export interface Settings {
   id: number;
   voting_open: boolean;
+  /** Segunda vuelta abierta: la página de votación pasa a modo balotaje. */
+  runoff_open: boolean;
   show_award_index: number;
   show_step: number;
+}
+
+export interface Finalist {
+  award_id: string;
+  candidate_id: string;
+}
+
+export interface RunoffVote {
+  id: string;
+  award_id: string;
+  candidate_id: string;
+  voter_name: string;
+  created_at: string;
 }
 
 export interface AllData {
@@ -42,4 +57,7 @@ export interface AllData {
   awards: Award[];
   votes: Vote[];
   settings: Settings;
+  /** Vacío si no hubo segunda vuelta. */
+  finalists: Finalist[];
+  runoffVotes: RunoffVote[];
 }

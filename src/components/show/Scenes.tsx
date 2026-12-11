@@ -134,7 +134,7 @@ export function IntroScene({ result, index, total }: { result: AwardResult; inde
 /* ================= b) Nominados ================= */
 
 export function NomineesScene({ result }: { result: AwardResult }) {
-  const nominees = result.tally.map((t) => t.candidate);
+  const nominees = result.firstRoundTally.map((t) => t.candidate);
   const [active, setActive] = useState(-1);
   const n = nominees.length;
 
@@ -438,7 +438,12 @@ export function ChartScene({ result }: { result: AwardResult }) {
       <Kicker>
         {award.emoji} {award.title}
       </Kicker>
-      <h1 className="mt-[1.5vh] font-display text-[clamp(2.5rem,9vh,14rem)] italic text-gold">Así votaron</h1>
+      <h1 className="mt-[1.5vh] font-display text-[clamp(2.5rem,9vh,14rem)] italic text-gold">
+        {result.round === 2 ? "Así se definió" : "Así votaron"}
+      </h1>
+      {result.round === 2 && (
+        <p className="mt-[1vh] text-[2.6vh] tracking-[0.3em] text-ivory/70 uppercase">⚔️ Segunda vuelta</p>
+      )}
       <div className="mt-[4vh] flex w-[82vw] flex-col" style={{ gap: `${rowH * 0.25}vh` }}>
         {tally.length === 0 && <p className="text-[4vh] text-ivory/70">Cero votos. Cero. Ni uno.</p>}
         {tally.map((t, i) => {

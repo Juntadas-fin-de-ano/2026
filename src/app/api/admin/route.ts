@@ -1,5 +1,7 @@
 import { isAdminKey } from "@/lib/adminAuth";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { pickFinalists } from "@/lib/results";
+import type { Candidate, Vote } from "@/lib/types";
 
 type Body =
   | { action: "setVotingOpen"; open: boolean }
@@ -17,7 +19,11 @@ type Body =
       emoji: string | null;
       sort_order: number;
     }
-  | { action: "deleteAward"; id: string };
+  | { action: "deleteAward"; id: string }
+  | { action: "startRunoff" }
+  | { action: "setRunoffOpen"; open: boolean }
+  | { action: "cancelRunoff" }
+  | { action: "deleteRunoffVoterVotes"; voterName: string };
 
 function bad(msg: string, status = 400) {
   return Response.json({ error: msg }, { status });
@@ -89,6 +95,49 @@ export async function POST(req: Request) {
     }
     case "deleteAward":
       ({ error } = await sb.from("awards").delete().eq("id", body.id));
+      break;
+    case "startRunoff": {
+      // Arma los finalistas de todos los premios con los votos de este momento.
+      const [votes, candidates, awards] = await Promise.all([
+        sb.from("votes").select("award_id,candidate_id"),
+        sb.from("candidates").select("id,name,photo_url,sort_order"),
+        sb.from("awards").select("id"),
+      ]);
+      error = votes.error ?? candidates.error ?? awards.error;
+      if (error) break;
+      const rows = (awards.data ?? []).flatMap((a) =>
+        pickFinalists(a.id, (votes.data ?? []) as Vote[], (candidates.data ?? []) as Candidate[]).map((c) => ({
+          award_id: a.id,
+          candidate_id: c.id,
+        })),
+      );
+      if (rows.length === 0) return bad("No hay ningún premio con al menos 2 votados para desempatar.");
+      ({ error } = await sb.from("runoff_votes").delete().not("id", "is", null));
+      if (error) break;
+      ({ error } = await sb.from("runoff_finalists").delete().not("award_id", "is", null));
+      if (error) break;
+      ({ error } = await sb.from("runoff_finalists").insert(rows));
+      if (error) break;
+      ({ error } = await sb
+        .from("settings")
+        .upsert({ id: 1, runoff_open: true, voting_open: false, updated_at: now }));
+      break;
+    }
+    case "setRunoffOpen":
+      ({ error } = await sb
+        .from("settings")
+        .upsert({ id: 1, runoff_open: !!body.open, updated_at: now }));
+      break;
+    case "cancelRunoff":
+      ({ error } = await sb.from("settings").upsert({ id: 1, runoff_open: false, updated_at: now }));
+      if (error) break;
+      ({ error } = await sb.from("runoff_votes").delete().not("id", "is", null));
+      if (error) break;
+      ({ error } = await sb.from("runoff_finalists").delete().not("award_id", "is", null));
+      break;
+    case "deleteRunoffVoterVotes":
+      if (!body.voterName) return bad("Falta el nombre.");
+      ({ error } = await sb.from("runoff_votes").delete().eq("voter_name", body.voterName));
       break;
     default:
       return bad("Acción desconocida.");

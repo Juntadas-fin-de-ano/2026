@@ -24,7 +24,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
   };
 
   const results = useMemo(
-    () => (data ? computeAll(data.awards, data.votes, data.candidates) : []),
+    () => (data ? computeAll(data) : []),
     [data],
   );
 
@@ -104,6 +104,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
           >
             <div className="mb-2 text-xs tracking-[0.25em] text-red-200/80 uppercase">
               Solo para vos · {r.isTie ? "Empate" : "Gana"}
+              {r.round === 2 && " · en segunda vuelta"}
             </div>
             {r.winners.length === 0 ? (
               <div className="text-muted">Nadie votó este premio.</div>
@@ -117,7 +118,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
                     <div>
                       <div className="font-semibold text-gold">{w.name}</div>
                       <div className="text-xs text-muted">
-                        {r.tally[0]?.count} de {r.total} votos
+                        {r.tally[0]?.count} de {r.total} votos{r.round === 2 && " (2ª vuelta)"}
                       </div>
                     </div>
                   </div>

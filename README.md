@@ -94,4 +94,11 @@ No hay usuarios: alcanza con `ADMIN_KEY`.
 - `/admin`, `/show` y `/control` leen los votos por `/api/admin/data`, que valida `ADMIN_KEY` y usa `SUPABASE_SECRET_KEY` del lado del servidor.
 - `/api/voters` es público pero solo devuelve **quiénes** ya votaron, no qué votaron.
 - En la base: un voto por persona y por premio (índice único), y nadie se puede votar a sí mismo (trigger).
-- Para ver quién votó qué: Supabase → Table Editor → `votos_legibles`, o la pestaña **Votantes** del admin.
+- Para ver quién votó qué: Supabase → Table Editor → `votos_legibles` (y `segunda_vuelta_legible`). El admin no lo muestra: la pestaña **Votantes** solo dice quién votó y quién falta.
+
+## Segunda vuelta
+
+En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y, para cada premio, deja como finalistas a los 2 más votados (si hay empate en el segundo puesto entran todos los empatados). Se cierra la votación normal y la página `/` pasa a modo desempate: cada uno elige un finalista por premio, sin "¿por qué?". Los premios con un solo votado no entran.
+
+- En la gala, el ganador y el gráfico salen de la segunda vuelta (si alguien votó en ella); los nominados y el "¿Por qué ganó?" siguen siendo los de la primera.
+- Se puede cerrar/reabrir, rearmar con los votos actuales o cancelar (borra finalistas y votos del desempate).

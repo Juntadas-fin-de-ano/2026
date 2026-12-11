@@ -1,9 +1,10 @@
 import { getSupabase } from "./supabase";
-import type { AllData, Award, Candidate, Settings } from "./types";
+import type { AllData, Award, Candidate, Finalist, Settings } from "./types";
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 1,
   voting_open: true,
+  runoff_open: false,
   show_award_index: 0,
   show_step: 0,
 };
@@ -31,7 +32,7 @@ export async function fetchAwards(): Promise<Award[]> {
 export async function fetchSettings(): Promise<Settings> {
   const { data, error } = await getSupabase()
     .from("settings")
-    .select("id,voting_open,show_award_index,show_step")
+    .select("id,voting_open,runoff_open,show_award_index,show_step")
     .eq("id", 1)
     .maybeSingle();
   if (error) throw error;
@@ -49,9 +50,16 @@ export async function fetchAllAdmin(adminKey: string): Promise<AllData> {
   return json as AllData;
 }
 
-/** Nombres de quienes ya votaron. */
-export async function fetchVoters(): Promise<string[]> {
-  const res = await fetch("/api/voters", { cache: "no-store" });
+/** Finalistas de la segunda vuelta (vacío si no hay). */
+export async function fetchFinalists(): Promise<Finalist[]> {
+  const { data, error } = await getSupabase().from("runoff_finalists").select("award_id,candidate_id");
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Nombres de quienes ya votaron (round 2 = segunda vuelta). */
+export async function fetchVoters(round: 1 | 2 = 1): Promise<string[]> {
+  const res = await fetch(round === 2 ? "/api/voters?round=2" : "/api/voters", { cache: "no-store" });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
   return (json.voters ?? []) as string[];

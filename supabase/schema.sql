@@ -47,6 +47,7 @@ create unique index if not exists votes_one_per_voter_award on public.votes (awa
 create table if not exists public.settings (
   id                int primary key default 1 check (id = 1),
   voting_open       boolean not null default true,
+  runoff_open       boolean not null default false,
   show_award_index  int not null default 0,
   show_step         int not null default 0,
   updated_at        timestamptz not null default now()
@@ -122,6 +123,78 @@ select
   v.featured       as destacado
 from public.votes v
 order by v.created_at, v.voter_name;
+
+-- ---------- Segunda vuelta (balotaje) ----------
+-- Los finalistas los arma el admin (/api/admin, acción startRunoff) con los votos del momento:
+-- los 2 más votados de cada premio, más todos los empatados con el segundo puesto.
+alter table public.settings add column if not exists runoff_open boolean not null default false;
+
+create table if not exists public.runoff_finalists (
+  award_id      uuid not null references public.awards(id) on delete cascade,
+  candidate_id  uuid not null references public.candidates(id) on delete cascade,
+  primary key (award_id, candidate_id)
+);
+
+create table if not exists public.runoff_votes (
+  id              uuid primary key default gen_random_uuid(),
+  award_id        uuid not null references public.awards(id) on delete cascade,
+  candidate_id    uuid not null references public.candidates(id) on delete cascade,
+  voter_name      text not null,
+  award_title     text,
+  candidate_name  text,
+  created_at      timestamptz not null default now()
+);
+
+create unique index if not exists runoff_one_per_voter_award on public.runoff_votes (award_id, voter_name);
+
+alter table public.runoff_finalists enable row level security;
+alter table public.runoff_votes     enable row level security;
+
+drop policy if exists "public select" on public.runoff_finalists;
+create policy "public select" on public.runoff_finalists for select using (true);
+-- Igual que votes: se puede insertar, no leer.
+drop policy if exists "public insert" on public.runoff_votes;
+create policy "public insert" on public.runoff_votes for insert with check (true);
+
+create or replace function public.runoff_votes_check()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not coalesce((select s.runoff_open from public.settings s where s.id = 1), false) then
+    raise exception 'La segunda vuelta está cerrada' using errcode = 'P0001';
+  end if;
+  if not exists (
+    select 1 from public.runoff_finalists f
+    where f.award_id = new.award_id and f.candidate_id = new.candidate_id
+  ) then
+    raise exception 'Ese candidato no está en la segunda vuelta' using errcode = 'P0001';
+  end if;
+  select a.title into new.award_title from public.awards a where a.id = new.award_id;
+  select c.name into new.candidate_name from public.candidates c where c.id = new.candidate_id;
+  if new.voter_name = new.candidate_name then
+    raise exception 'No te podés votar a vos mismo' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists runoff_votes_check on public.runoff_votes;
+create trigger runoff_votes_check
+before insert or update on public.runoff_votes
+for each row execute function public.runoff_votes_check();
+
+-- Table Editor → segunda_vuelta_legible
+create or replace view public.segunda_vuelta_legible
+with (security_invoker = on) as
+select
+  r.created_at     as fecha,
+  r.voter_name     as votante,
+  r.award_title    as premio,
+  r.candidate_name as votado
+from public.runoff_votes r
+order by r.created_at, r.voter_name;
 
 -- ---------- Realtime en settings ----------
 do $$

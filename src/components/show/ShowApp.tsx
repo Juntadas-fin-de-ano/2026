@@ -18,7 +18,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
   const [cursorHidden, setCursorHidden] = useState(false);
 
   const results = useMemo(
-    () => (data ? computeAll(data.awards, data.votes, data.candidates) : []),
+    () => (data ? computeAll(data) : []),
     [data],
   );
   const total = results.length;
@@ -198,7 +198,7 @@ function Preloader({ results, award }: { results: AwardResult[]; award: number }
   const images: string[] = [];
   const videos: string[] = [];
   for (const r of targets) {
-    for (const t of r.tally) if (t.candidate.photo_url) images.push(t.candidate.photo_url);
+    for (const t of r.firstRoundTally) if (t.candidate.photo_url) images.push(t.candidate.photo_url);
     for (const v of r.reasons) {
       if (!v.media_url) continue;
       if (v.content_type === "image") images.push(v.media_url);

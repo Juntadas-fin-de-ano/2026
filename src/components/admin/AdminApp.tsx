@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AllData, Award, Candidate, Vote } from "@/lib/types";
 import { fetchAllAdmin } from "@/lib/data";
 import { adminCall } from "@/lib/adminApi";
-import { computeAwardResult } from "@/lib/results";
+import { computeAwardResult, pickFinalists } from "@/lib/results";
 import { compressImage, uploadToR2 } from "@/lib/upload";
 import { linkKind, prettyHost, youtubeId } from "@/lib/media";
 import { STEP_LABELS, stepName } from "@/lib/showFlow";
@@ -74,6 +74,11 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
               >
                 ↻ Actualizar
               </button>
+              {data.settings.runoff_open && (
+                <span className="min-h-11 rounded-full bg-gold/15 px-4 py-3 text-sm font-bold text-gold">
+                  ⚔️ Segunda vuelta abierta
+                </span>
+              )}
               <button
                 disabled={busy}
                 onClick={() => act({ action: "setVotingOpen", open: !data.settings.voting_open })}
@@ -214,7 +219,57 @@ function VotersTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean
           </ul>
         )}
       </section>
+
+      {data.finalists.length > 0 && <RunoffVoters data={data} act={act} busy={busy} />}
     </div>
+  );
+}
+
+function RunoffVoters({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
+  const names = new Set(data.runoffVotes.map((v) => v.voter_name));
+  const done = data.candidates.filter((c) => names.has(c.name));
+  const missing = data.candidates.filter((c) => !names.has(c.name));
+  return (
+    <section className="gold-border rounded-3xl p-4">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h3 className="font-display text-2xl italic text-gold">⚔️ Segunda vuelta</h3>
+        <span className="text-sm text-muted">
+          {done.length} de {data.candidates.length} votaron
+        </span>
+      </div>
+      {missing.length > 0 && (
+        <p className="mb-3 text-sm">
+          <span className="font-semibold text-red-200">Faltan:</span>{" "}
+          <span className="text-ivory/85">{missing.map((c) => c.name).join(", ")}</span>
+        </p>
+      )}
+      {done.length === 0 ? (
+        <p className="text-sm text-muted">Todavía nadie votó en el desempate.</p>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {done.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 rounded-2xl bg-ink/60 p-2">
+              <span className="h-9 w-9 shrink-0 overflow-hidden rounded-full">
+                <Avatar candidate={c} textClass="text-xs" />
+              </span>
+              <span className="flex-1 font-semibold">
+                {c.name} <span className="text-gold">✓</span>
+              </span>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  confirm(`¿Borrar el desempate de ${c.name}? Así puede volver a votar en la segunda vuelta.`) &&
+                  act({ action: "deleteRunoffVoterVotes", voterName: c.name })
+                }
+                className="min-h-11 rounded-full border border-wine px-3 text-xs font-semibold text-red-300"
+              >
+                Que vuelva a votar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -228,6 +283,7 @@ function VotesTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean 
 
   return (
     <div className="space-y-5">
+      <RunoffPanel data={data} act={act} busy={busy} />
       <p className="text-sm text-muted">
         {data.votes.length} votos en total · {voters} votantes con nombre
       </p>
@@ -240,10 +296,13 @@ function VotesTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean 
 
 function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; act: Act; busy: boolean }) {
   const [open, setOpen] = useState(false);
-  const result = computeAwardResult(award, data.votes, data.candidates);
+  const result = computeAwardResult(award, data.votes, data.candidates, data.finalists, data.runoffVotes);
   const votes = data.votes.filter((v) => v.award_id === award.id);
   const byId = new Map(data.candidates.map((c) => [c.id, c]));
-  const max = result.tally[0]?.count ?? 1;
+  const max = result.firstRoundTally[0]?.count ?? 1;
+  const finalistIds = new Set(data.finalists.filter((f) => f.award_id === award.id).map((f) => f.candidate_id));
+  const runoff = data.runoffVotes.filter((v) => v.award_id === award.id);
+  const runoffMax = result.round === 2 ? (result.tally[0]?.count ?? 1) : 1;
   const withContent = votes.filter((v) => v.content_type !== "none");
 
   return (
@@ -252,14 +311,37 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
         {award.emoji} <span className="text-gold">{award.title}</span>
       </h2>
       <p className="mb-3 text-sm text-muted">
-        {result.total} votos
-        {result.isTie && " · ¡empate!"}
+        {votes.length} votos
+        {finalistIds.size > 0
+          ? ` · segunda vuelta: ${runoff.length} votos`
+          : result.isTie && " · ¡empate!"}
+        {result.round === 2 && result.isTie && " · ¡sigue empatado!"}
       </p>
+      {result.round === 2 && (
+        <div className="mb-4 space-y-1.5 rounded-2xl bg-gold/10 p-3">
+          <div className="text-xs font-semibold uppercase tracking-widest text-gold">⚔️ Segunda vuelta</div>
+          {result.tally.map((t) => (
+            <div key={t.candidate.id} className="flex items-center gap-2 text-sm">
+              <span className="w-24 shrink-0 truncate sm:w-32">{t.candidate.name}</span>
+              <div className="h-5 flex-1 overflow-hidden rounded-full bg-smoke">
+                <div className="btn-gold h-full rounded-full" style={{ width: `${(t.count / runoffMax) * 100}%` }} />
+              </div>
+              <span className="w-6 text-right font-bold text-gold">{t.count}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="space-y-1.5">
-        {result.tally.length === 0 && <p className="text-sm text-muted">Nadie votó todavía.</p>}
-        {result.tally.map((t) => (
+        {finalistIds.size > 0 && (
+          <div className="text-xs font-semibold uppercase tracking-widest text-muted">Primera vuelta</div>
+        )}
+        {result.firstRoundTally.length === 0 && <p className="text-sm text-muted">Nadie votó todavía.</p>}
+        {result.firstRoundTally.map((t) => (
           <div key={t.candidate.id} className="flex items-center gap-2 text-sm">
-            <span className="w-24 shrink-0 truncate sm:w-32">{t.candidate.name}</span>
+            <span className="w-24 shrink-0 truncate sm:w-32">
+              {t.candidate.name}
+              {finalistIds.has(t.candidate.id) && " ⚔️"}
+            </span>
             <div className="h-5 flex-1 overflow-hidden rounded-full bg-smoke">
               <div className="btn-gold h-full rounded-full" style={{ width: `${(t.count / max) * 100}%` }} />
             </div>
@@ -283,6 +365,124 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
             <VoteItem key={v.id} vote={v} candidate={byId.get(v.candidate_id)} act={act} busy={busy} />
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/* ---------------- Segunda vuelta ---------------- */
+
+function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
+  const byId = new Map(data.candidates.map((c) => [c.id, c]));
+  const active = data.finalists.length > 0;
+
+  // Vista previa con los votos de este momento (lo mismo que calcula el servidor).
+  const preview = data.awards
+    .map((a) => ({ award: a, finalists: pickFinalists(a.id, data.votes, data.candidates) }))
+    .filter((p) => p.finalists.length > 0);
+
+  const current = data.awards
+    .map((a) => ({
+      award: a,
+      finalists: data.finalists
+        .filter((f) => f.award_id === a.id)
+        .map((f) => byId.get(f.candidate_id))
+        .filter((c): c is Candidate => !!c),
+    }))
+    .filter((p) => p.finalists.length > 0);
+
+  const runoffVoters = new Set(data.runoffVotes.map((v) => v.voter_name)).size;
+
+  function start() {
+    if (preview.length === 0) {
+      alert("No hay ningún premio con al menos 2 votados para desempatar.");
+      return;
+    }
+    const list = preview.map((p) => `• ${p.award.title}: ${p.finalists.map((c) => c.name).join(" vs ")}`).join("\n");
+    const warn = active ? "\n\nOjo: se borran los votos que ya haya en la segunda vuelta actual." : "";
+    if (
+      confirm(
+        `¿Arrancar la segunda vuelta con los votos de ahora?\n\n${list}\n\nSe cierra la votación normal y todos pueden votar de nuevo solo entre estos finalistas.${warn}`,
+      )
+    )
+      act({ action: "startRunoff" });
+  }
+
+  return (
+    <section className="rounded-3xl border border-gold/40 bg-gold/5 p-4">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-2xl italic text-gold">⚔️ Segunda vuelta</h2>
+        {active && (
+          <span className="text-sm text-muted">
+            {data.settings.runoff_open ? "🟢 Abierta" : "🔒 Cerrada"} · {runoffVoters} de {data.candidates.length}{" "}
+            votaron
+          </span>
+        )}
+      </div>
+
+      {!active ? (
+        <>
+          <p className="mb-3 text-sm text-ivory/80">
+            Todos vuelven a votar, pero solo entre los 2 más votados de cada premio (o más, si hay empate en el
+            segundo puesto). Sin &quot;¿por qué?&quot;: en la gala se usan los contenidos de la primera vuelta.
+          </p>
+          {preview.length > 0 && (
+            <ul className="mb-3 space-y-1 text-sm">
+              {preview.map((p) => (
+                <li key={p.award.id}>
+                  <span className="text-muted">
+                    {p.award.emoji} {p.award.title}:
+                  </span>{" "}
+                  <b>{p.finalists.map((c) => c.name).join(" vs ")}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button disabled={busy} onClick={start} className="btn-gold min-h-12 rounded-full px-5 font-bold">
+            Armar segunda vuelta
+          </button>
+        </>
+      ) : (
+        <>
+          <ul className="mb-4 space-y-1 text-sm">
+            {current.map((p) => (
+              <li key={p.award.id}>
+                <span className="text-muted">
+                  {p.award.emoji} {p.award.title}:
+                </span>{" "}
+                <b>{p.finalists.map((c) => c.name).join(" vs ")}</b>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button
+              disabled={busy}
+              onClick={() => act({ action: "setRunoffOpen", open: !data.settings.runoff_open })}
+              className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+                data.settings.runoff_open ? "bg-wine text-ivory" : "btn-gold"
+              }`}
+            >
+              {data.settings.runoff_open ? "Cerrar segunda vuelta" : "Reabrir segunda vuelta"}
+            </button>
+            <button
+              disabled={busy}
+              onClick={start}
+              className="min-h-11 rounded-full border border-gold/30 px-4 text-sm font-semibold"
+            >
+              Rearmar con los votos de ahora
+            </button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                confirm("¿Cancelar la segunda vuelta? Se borran los finalistas y todos los votos del desempate.") &&
+                act({ action: "cancelRunoff" })
+              }
+              className="min-h-11 rounded-full border border-wine px-4 text-sm font-semibold text-red-300"
+            >
+              Cancelar
+            </button>
+          </div>
+        </>
       )}
     </section>
   );

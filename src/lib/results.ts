@@ -1,4 +1,4 @@
-import type { Award, Candidate, Vote } from "./types";
+import type { AllData, Award, Candidate, Finalist, RunoffVote, Vote } from "./types";
 
 export interface Tally {
   candidate: Candidate;
@@ -7,44 +7,79 @@ export interface Tally {
 
 export interface AwardResult {
   award: Award;
+  /** 1 = primera vuelta, 2 = el resultado sale de la segunda vuelta. */
+  round: 1 | 2;
   total: number;
-  /** Candidatos con al menos un voto, de más a menos votado. */
+  /** De más a menos votado. En primera vuelta, solo los que tienen votos; en segunda, todos los finalistas. */
   tally: Tally[];
+  /** Resultado de la primera vuelta (igual a tally si round = 1). */
+  firstRoundTally: Tally[];
   /** Uno o más (empate). Vacío si nadie votó. */
   winners: Candidate[];
   isTie: boolean;
-  /** Contenidos a mostrar en "¿Por qué ganó?". */
+  /** Contenidos a mostrar en "¿Por qué ganó?" (siempre de la primera vuelta). */
   reasons: Vote[];
+}
+
+function tallyOf(
+  ids: { candidate_id: string }[],
+  candidates: Candidate[],
+  include?: Set<string>,
+): Tally[] {
+  const counts = new Map<string, number>();
+  for (const v of ids) counts.set(v.candidate_id, (counts.get(v.candidate_id) ?? 0) + 1);
+  return candidates
+    .filter((c) => (include ? include.has(c.id) : counts.has(c.id)))
+    .map((c) => ({ candidate: c, count: counts.get(c.id) ?? 0 }))
+    .sort((a, b) => b.count - a.count || a.candidate.sort_order - b.candidate.sort_order);
+}
+
+/**
+ * Quiénes pasan a la segunda vuelta: los 2 más votados, más todos los empatados
+ * con el segundo lugar. Si solo una persona recibió votos, no hay balotaje.
+ */
+export function pickFinalists(awardId: string, votes: Vote[], candidates: Candidate[]): Candidate[] {
+  const t = tallyOf(
+    votes.filter((v) => v.award_id === awardId),
+    candidates,
+  );
+  if (t.length < 2) return [];
+  const cutoff = t[1].count;
+  return t.filter((x) => x.count >= cutoff).map((x) => x.candidate);
 }
 
 export function computeAwardResult(
   award: Award,
   votes: Vote[],
   candidates: Candidate[],
+  finalists: Finalist[] = [],
+  runoffVotes: RunoffVote[] = [],
 ): AwardResult {
   const awardVotes = votes.filter((v) => v.award_id === award.id);
-  const counts = new Map<string, number>();
-  for (const v of awardVotes) counts.set(v.candidate_id, (counts.get(v.candidate_id) ?? 0) + 1);
+  const firstRoundTally = tallyOf(awardVotes, candidates);
 
-  const tally: Tally[] = candidates
-    .filter((c) => counts.has(c.id))
-    .map((c) => ({ candidate: c, count: counts.get(c.id)! }))
-    .sort((a, b) => b.count - a.count || a.candidate.sort_order - b.candidate.sort_order);
+  const finalistIds = new Set(finalists.filter((f) => f.award_id === award.id).map((f) => f.candidate_id));
+  const awardRunoff = runoffVotes.filter((v) => v.award_id === award.id);
+  // Si hubo balotaje pero todavía nadie votó en él, se sigue mostrando la primera vuelta.
+  const round: 1 | 2 = finalistIds.size > 0 && awardRunoff.length > 0 ? 2 : 1;
+
+  const tally = round === 2 ? tallyOf(awardRunoff, candidates, finalistIds) : firstRoundTally;
+  const total = round === 2 ? awardRunoff.length : awardVotes.length;
 
   const max = tally[0]?.count ?? 0;
   const winners = max > 0 ? tally.filter((t) => t.count === max).map((t) => t.candidate) : [];
   const winnerIds = new Set(winners.map((w) => w.id));
 
-  const withContent = awardVotes.filter(
-    (v) => winnerIds.has(v.candidate_id) && hasContent(v),
-  );
+  const withContent = awardVotes.filter((v) => winnerIds.has(v.candidate_id) && hasContent(v));
   const featured = withContent.filter((v) => v.featured);
   const reasons = featured.length > 0 ? featured : withContent;
 
   return {
     award,
-    total: awardVotes.length,
+    round,
+    total,
     tally,
+    firstRoundTally,
     winners,
     isTie: winners.length > 1,
     reasons,
@@ -57,6 +92,8 @@ export function hasContent(v: Vote): boolean {
   return !!v.media_url;
 }
 
-export function computeAll(awards: Award[], votes: Vote[], candidates: Candidate[]) {
-  return awards.map((a) => computeAwardResult(a, votes, candidates));
+export function computeAll(data: AllData): AwardResult[] {
+  return data.awards.map((a) =>
+    computeAwardResult(a, data.votes, data.candidates, data.finalists, data.runoffVotes),
+  );
 }

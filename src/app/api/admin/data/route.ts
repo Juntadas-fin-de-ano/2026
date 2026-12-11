@@ -8,13 +8,16 @@ export async function GET(req: Request) {
     return Response.json({ error: "Clave de admin inválida." }, { status: 401 });
   }
   const sb = getSupabaseAdmin();
-  const [candidates, awards, votes, settings] = await Promise.all([
+  const [candidates, awards, votes, settings, finalists, runoffVotes] = await Promise.all([
     sb.from("candidates").select("id,name,photo_url,sort_order").order("sort_order").order("name"),
     sb.from("awards").select("id,title,description,emoji,sort_order").order("sort_order").order("title"),
     sb.from("votes").select("*").order("created_at"),
-    sb.from("settings").select("id,voting_open,show_award_index,show_step").eq("id", 1).maybeSingle(),
+    sb.from("settings").select("id,voting_open,runoff_open,show_award_index,show_step").eq("id", 1).maybeSingle(),
+    sb.from("runoff_finalists").select("award_id,candidate_id"),
+    sb.from("runoff_votes").select("id,award_id,candidate_id,voter_name,created_at").order("created_at"),
   ]);
-  const error = candidates.error ?? awards.error ?? votes.error ?? settings.error;
+  const error =
+    candidates.error ?? awards.error ?? votes.error ?? settings.error ?? finalists.error ?? runoffVotes.error;
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json(
     {
@@ -22,6 +25,8 @@ export async function GET(req: Request) {
       awards: awards.data ?? [],
       votes: votes.data ?? [],
       settings: settings.data ?? DEFAULT_SETTINGS,
+      finalists: finalists.data ?? [],
+      runoffVotes: runoffVotes.data ?? [],
     },
     { headers: { "Cache-Control": "no-store" } },
   );
