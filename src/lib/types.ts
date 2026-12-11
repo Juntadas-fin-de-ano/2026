@@ -1,0 +1,42 @@
+export type ContentType = "text" | "image" | "video" | "link" | "none";
+
+export interface Candidate {
+  id: string;
+  name: string;
+  photo_url: string | null;
+  sort_order: number;
+}
+
+export interface Award {
+  id: string;
+  title: string;
+  description: string | null;
+  emoji: string | null;
+  sort_order: number;
+}
+
+export interface Vote {
+  id: string;
+  award_id: string;
+  candidate_id: string;
+  voter_name: string | null;
+  content_type: ContentType;
+  text: string | null;
+  media_url: string | null;
+  featured: boolean;
+  created_at: string;
+}
+
+export interface Settings {
+  id: number;
+  voting_open: boolean;
+  show_award_index: number;
+  show_step: number;
+}
+
+export interface AllData {
+  candidates: Candidate[];
+  awards: Award[];
+  votes: Vote[];
+  settings: Settings;
+}

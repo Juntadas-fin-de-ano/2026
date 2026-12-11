@@ -1,16 +1,91 @@
-# React + Vite
+# Los Premios 2026 🏆
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+App para votar los premios del grupo desde el celular y revelarlos en la tele.
 
-Currently, two official plugins are available:
+| Ruta | Qué es |
+| --- | --- |
+| `/` | Votación (mobile first). El link que mandás al grupo. |
+| `/admin?key=ADMIN_KEY` | Abrir/cerrar votación, ver votos, destacar/borrar contenidos, editar candidatos y premios. |
+| `/show?key=ADMIN_KEY` | La gala para la TV (16:9, pantalla completa). |
+| `/control?key=ADMIN_KEY` | Control remoto para el celular del presentador. |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Stack: Next.js (App Router) + TypeScript + Tailwind + Framer Motion · Supabase (Postgres + Realtime) · Cloudflare R2 · Vercel.
 
-## React Compiler
+---
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 1. Supabase
 
-## Expanding the Oxlint configuration
+1. Creá un proyecto en [supabase.com](https://supabase.com) (plan gratis).
+2. **SQL Editor → New query**: pegá [`supabase/schema.sql`](supabase/schema.sql) y dale **Run**.
+3. Otra query: pegá [`supabase/seed.sql`](supabase/seed.sql) y **Run** (8 candidatos y 8 premios de ejemplo; después los editás desde `/admin`).
+4. **Project Settings → API**: copiá la **Project URL** y la **anon / publishable key**.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+El schema ya habilita Realtime en `settings`. Para verificarlo: **Database → Publications → supabase_realtime** tiene que incluir `settings`.
+
+## 2. Cloudflare R2
+
+1. En el dashboard de Cloudflare: **R2 → Create bucket** (ej. `premios`).
+2. **Acceso público**: en el bucket → **Settings → Public access → R2.dev subdomain → Allow**. Copiá la URL `https://pub-xxxx.r2.dev`, que es tu `NEXT_PUBLIC_R2_PUBLIC_URL`. También podés conectar un dominio propio en **Custom Domains**.
+3. **Token de API**: **R2 → Manage R2 API Tokens → Create API token**
+   - Permisos: **Object Read & Write**
+   - Alcance: solo el bucket `premios`
+   - Copiá el **Access Key ID** y el **Secret Access Key**. El secreto se muestra una sola vez.
+   - El **Account ID** aparece en la página principal de R2.
+4. **CORS**: en el bucket → **Settings → CORS policy → Edit**, pegá esto y reemplazá el dominio de Vercel:
+
+```json
+[
+  {
+    "AllowedOrigins": [
+      "http://localhost:3000",
+      "https://TU-APP.vercel.app"
+    ],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+> Si usás dominio propio en Vercel, agregalo también. Las URLs de preview de Vercel cambian en cada deploy: si querés probar subidas ahí, agregá esa URL puntual.
+
+Los archivos van directo del navegador a R2 con URLs prefirmadas (no pasan por Vercel). Las keys quedan como `votes/{award_id}/{uuid}.{ext}` y `candidates/{uuid}.{ext}`. Límites: imágenes 10 MB (se comprimen en el celu a 1920px antes de subir) y videos 50 MB.
+
+## 3. Probar en local
+
+```bash
+cp .env.local.example .env.local   # y completá los valores
+npm install
+npm run dev
+```
+
+- Votar: http://localhost:3000
+- Admin: http://localhost:3000/admin?key=TU_ADMIN_KEY
+- Gala: http://localhost:3000/show?key=TU_ADMIN_KEY
+- Control: http://localhost:3000/control?key=TU_ADMIN_KEY
+
+Para probar desde el celu en la misma red: `npm run dev -- -H 0.0.0.0` y entrá a `http://IP-DE-TU-COMPU:3000`. Para que las subidas funcionen así, agregá ese origen al CORS de R2.
+
+## 4. Deploy en Vercel
+
+1. Subí el repo a GitHub.
+2. En [vercel.com](https://vercel.com): **Add New → Project →** importá el repo (framework: Next.js, sin cambios).
+3. En **Environment Variables** cargá las 8 variables de `.env.local.example`:
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ADMIN_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `NEXT_PUBLIC_R2_PUBLIC_URL`.
+4. **Deploy**. Después agregá la URL final (`https://TU-APP.vercel.app`) al CORS de R2.
+
+> Si cambiás una variable `NEXT_PUBLIC_*`, hacé **Redeploy**, porque se meten en el build.
+
+## El día de la gala
+
+1. Cerrá la votación en `/admin`. Revisá los contenidos y marcá con ★ los mejores: si un ganador tiene destacados, el carrusel muestra solo esos.
+2. Compu conectada a la tele → `/show?key=…` → **Comenzar** (activa la pantalla completa y el sonido).
+3. Tu celu → `/control?key=…`. Con **Siguiente** avanzás y la tele reacciona al instante. El botón 👁/🙈 muestra u oculta quién gana.
+4. En la tele también se avanza con **Espacio / → / clic** y se vuelve con **←**. **R** reinicia el premio y **F** activa o desactiva la pantalla completa. Los clickers de presentación funcionan (mandan PageDown/PageUp).
+
+Cada premio tiene 6 pasos: presentación → nominados → redoble (pasa solo a la revelación) → ganador → ¿por qué ganó? → gráfico. Después del último premio sale la pantalla final con todos los ganadores. Si se recarga la página, la gala sigue donde estaba, porque la posición vive en `settings`.
+
+## Seguridad (a propósito, poca)
+
+No hay usuarios. Las escrituras de admin pasan por `/api/admin`, que valida `ADMIN_KEY`, pero las políticas RLS son permisivas: alguien con la anon key y ganas de joder podría escribir en la base. Para una juntada entre amigos alcanza.

@@ -1,0 +1,94 @@
+import { isAdminKey } from "@/lib/adminAuth";
+import { getSupabase } from "@/lib/supabase";
+
+type Body =
+  | { action: "setVotingOpen"; open: boolean }
+  | { action: "setShow"; award: number; step: number }
+  | { action: "deleteVote"; id: string }
+  | { action: "setFeatured"; id: string; featured: boolean }
+  | { action: "saveCandidate"; id?: string; name: string; photo_url: string | null; sort_order: number }
+  | { action: "deleteCandidate"; id: string }
+  | {
+      action: "saveAward";
+      id?: string;
+      title: string;
+      description: string | null;
+      emoji: string | null;
+      sort_order: number;
+    }
+  | { action: "deleteAward"; id: string };
+
+function bad(msg: string, status = 400) {
+  return Response.json({ error: msg }, { status });
+}
+
+export async function POST(req: Request) {
+  if (!isAdminKey(req.headers.get("x-admin-key"))) return bad("Clave de admin inválida.", 401);
+
+  let body: Body;
+  try {
+    body = await req.json();
+  } catch {
+    return bad("JSON inválido.");
+  }
+
+  const sb = getSupabase();
+  const now = new Date().toISOString();
+  let error: { message: string } | null = null;
+
+  switch (body.action) {
+    case "setVotingOpen":
+      ({ error } = await sb
+        .from("settings")
+        .upsert({ id: 1, voting_open: !!body.open, updated_at: now }));
+      break;
+    case "setShow":
+      ({ error } = await sb.from("settings").upsert({
+        id: 1,
+        show_award_index: Math.max(0, Math.floor(body.award)),
+        show_step: Math.max(0, Math.floor(body.step)),
+        updated_at: now,
+      }));
+      break;
+    case "deleteVote":
+      ({ error } = await sb.from("votes").delete().eq("id", body.id));
+      break;
+    case "setFeatured":
+      ({ error } = await sb.from("votes").update({ featured: !!body.featured }).eq("id", body.id));
+      break;
+    case "saveCandidate": {
+      const row = {
+        name: body.name.trim() || "Sin nombre",
+        photo_url: body.photo_url || null,
+        sort_order: body.sort_order ?? 0,
+      };
+      ({ error } = body.id
+        ? await sb.from("candidates").update(row).eq("id", body.id)
+        : await sb.from("candidates").insert(row));
+      break;
+    }
+    case "deleteCandidate":
+      ({ error } = await sb.from("candidates").delete().eq("id", body.id));
+      break;
+    case "saveAward": {
+      const row = {
+        title: body.title.trim() || "Premio sin nombre",
+        description: body.description?.trim() || null,
+        emoji: body.emoji?.trim() || null,
+        sort_order: body.sort_order ?? 0,
+      };
+      ({ error } = body.id
+        ? await sb.from("awards").update(row).eq("id", body.id)
+        : await sb.from("awards").insert(row));
+      break;
+    }
+    case "deleteAward":
+      ({ error } = await sb.from("awards").delete().eq("id", body.id));
+      break;
+    default:
+      return bad("Acción desconocida.");
+  }
+
+  if (error) return bad(error.message, 500);
+  return Response.json({ ok: true });
+}

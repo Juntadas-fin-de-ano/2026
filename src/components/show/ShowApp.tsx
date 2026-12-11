@@ -1,0 +1,230 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useShowState } from "@/lib/useShowState";
+import { computeAll, type AwardResult } from "@/lib/results";
+import { isFinal, nextPos, prevPos, stepName } from "@/lib/showFlow";
+import { youtubeId } from "@/lib/media";
+import * as sfx from "@/lib/sfx";
+import { ErrorScreen, Loading } from "@/components/shared/Screens";
+import { Backdrop } from "./Backdrop";
+import { ChartScene, DrumrollScene, FinalScene, IntroScene, NomineesScene, RevealScene } from "./Scenes";
+import { WhyScene } from "./WhyScene";
+
+export function ShowApp({ adminKey }: { adminKey: string }) {
+  const { data, error, pos, go, reload } = useShowState(adminKey);
+  const [started, setStarted] = useState(false);
+  const [cursorHidden, setCursorHidden] = useState(false);
+
+  const results = useMemo(
+    () => (data ? computeAll(data.awards, data.votes, data.candidates) : []),
+    [data],
+  );
+  const total = results.length;
+  const final = isFinal(pos, total);
+
+  const next = useCallback(() => go(nextPos(pos, total)), [go, pos, total]);
+  const prev = useCallback(() => go(prevPos(pos, total)), [go, pos, total]);
+
+  // Teclado y controles de presentación (los clickers mandan PageDown/PageUp).
+  useEffect(() => {
+    if (!started) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (["Space", "ArrowRight", "PageDown", "Enter", "ArrowDown"].includes(e.code)) {
+        e.preventDefault();
+        next();
+      } else if (["ArrowLeft", "PageUp", "Backspace", "ArrowUp"].includes(e.code)) {
+        e.preventDefault();
+        prev();
+      } else if (e.code === "KeyR") {
+        go({ award: pos.award, step: 0 });
+      } else if (e.code === "KeyF") {
+        toggleFullscreen();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [started, next, prev, go, pos.award]);
+
+  // Esconder el cursor tras 2.5 s quieto.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const onMove = () => {
+      setCursorHidden(false);
+      clearTimeout(t);
+      t = setTimeout(() => setCursorHidden(true), 2500);
+    };
+    onMove();
+    window.addEventListener("mousemove", onMove);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("mousemove", onMove);
+    };
+  }, []);
+
+  async function start() {
+    sfx.unlock();
+    try {
+      await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+    } catch {}
+    await reload(); // votos frescos
+    setStarted(true);
+  }
+
+  if (error && !data) return <ErrorScreen message={error} />;
+  if (!data) return <Loading label="Encendiendo los reflectores…" />;
+
+  const current: AwardResult | undefined = results[pos.award];
+  const step = stepName(pos.step);
+  const sceneKey = final ? "final" : `${pos.award}-${pos.step}`;
+  const intensity = step === "reveal" ? 2.2 : step === "drumroll" ? 1.6 : 1;
+
+  return (
+    <div
+      className={`fixed inset-0 overflow-hidden bg-ink text-ivory select-none ${cursorHidden ? "hide-cursor" : ""}`}
+      onClick={started ? next : undefined}
+    >
+      <Backdrop intensity={intensity} />
+
+      {!started ? (
+        <StartScreen
+          onStart={start}
+          position={final ? "la pantalla final" : `el premio ${pos.award + 1} de ${total}`}
+          fresh={pos.award === 0 && pos.step === 0}
+        />
+      ) : (
+        <>
+          <AnimatePresence mode="wait">
+            {final ? (
+              <FinalScene key={sceneKey} results={results} />
+            ) : current ? (
+              <Scene key={sceneKey} result={current} index={pos.award} total={total} step={step} onAuto={next} />
+            ) : null}
+          </AnimatePresence>
+          <Preloader results={results} award={pos.award} />
+          {!final && (
+            <div className="pointer-events-none absolute right-[2vw] bottom-[1.5vh] text-[1.4vh] tracking-widest text-ivory/25">
+              {pos.award + 1}/{total} · {pos.step + 1}/6
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Scene({
+  result,
+  index,
+  total,
+  step,
+  onAuto,
+}: {
+  result: AwardResult;
+  index: number;
+  total: number;
+  step: ReturnType<typeof stepName>;
+  onAuto: () => void;
+}) {
+  switch (step) {
+    case "intro":
+      return <IntroScene result={result} index={index} total={total} />;
+    case "nominees":
+      return <NomineesScene result={result} />;
+    case "drumroll":
+      return <DrumrollScene onDone={onAuto} />;
+    case "reveal":
+      return <RevealScene result={result} />;
+    case "why":
+      return <WhyScene result={result} />;
+    case "chart":
+      return <ChartScene result={result} />;
+  }
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+function StartScreen({ onStart, position, fresh }: { onStart: () => void; position: string; fresh: boolean }) {
+  return (
+    <div className="tv-safe absolute inset-0 flex flex-col items-center justify-center text-center">
+      <motion.p
+        className="text-[2.8vh] tracking-[0.6em] text-muted uppercase"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+      >
+        Edición 2026
+      </motion.p>
+      <motion.h1
+        className="font-display text-[clamp(4rem,20vh,32rem)] leading-none italic"
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 1.2 }}
+      >
+        <span className="text-gold text-gold-shine">Los Premios</span>
+      </motion.h1>
+      <div className="rule-gold my-[4vh] w-[30vw]" />
+      <motion.button
+        onClick={(e) => {
+          e.stopPropagation();
+          onStart();
+        }}
+        className="btn-gold rounded-full px-[4vw] py-[2.2vh] text-[clamp(1.25rem,4.5vh,7rem)] font-bold"
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.97 }}
+        animate={{ boxShadow: ["0 0 0vh rgba(233,196,106,0.4)", "0 0 6vh rgba(233,196,106,0.7)", "0 0 0vh rgba(233,196,106,0.4)"] }}
+        transition={{ boxShadow: { duration: 2.4, repeat: Infinity } }}
+      >
+        Comenzar
+      </motion.button>
+      <p className="mt-[4vh] text-[2.2vh] text-ivory/50">
+        {fresh ? "Arranca desde el principio." : `Retomamos desde ${position}.`} Pantalla completa y sonido al tocar.
+      </p>
+      <p className="mt-[1vh] text-[1.8vh] text-ivory/35">
+        Espacio / → / clic: avanzar · ←: volver · R: reiniciar premio · F: pantalla completa
+      </p>
+    </div>
+  );
+}
+
+/** Precarga fotos y medios del premio actual y el siguiente para que no haya cortes. */
+function Preloader({ results, award }: { results: AwardResult[]; award: number }) {
+  const loaded = useRef(new Set<string>());
+  const targets = [results[award], results[award + 1]].filter(Boolean) as AwardResult[];
+
+  const images: string[] = [];
+  const videos: string[] = [];
+  for (const r of targets) {
+    for (const t of r.tally) if (t.candidate.photo_url) images.push(t.candidate.photo_url);
+    for (const v of r.reasons) {
+      if (!v.media_url) continue;
+      if (v.content_type === "image") images.push(v.media_url);
+      if (v.content_type === "video") videos.push(v.media_url);
+      if (v.content_type === "link") {
+        const yt = youtubeId(v.media_url);
+        if (yt) images.push(`https://i.ytimg.com/vi/${yt}/hqdefault.jpg`);
+      }
+    }
+  }
+
+  useEffect(() => {
+    for (const src of images) {
+      if (loaded.current.has(src)) continue;
+      loaded.current.add(src);
+      const img = new Image();
+      img.decoding = "async";
+      img.src = src;
+    }
+  });
+
+  return (
+    <div aria-hidden className="pointer-events-none absolute h-px w-px overflow-hidden opacity-0">
+      {videos.map((src) => (
+        <video key={src} src={src} preload="auto" muted playsInline />
+      ))}
+    </div>
+  );
+}
