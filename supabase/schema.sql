@@ -29,7 +29,7 @@ create table if not exists public.votes (
   id            uuid primary key default gen_random_uuid(),
   award_id      uuid not null references public.awards(id) on delete cascade,
   candidate_id  uuid not null references public.candidates(id) on delete cascade,
-  voter_name    text,
+  voter_name    text not null,
   content_type  text not null default 'none'
                 check (content_type in ('text', 'image', 'video', 'link', 'none')),
   text          text,
@@ -40,6 +40,8 @@ create table if not exists public.votes (
 
 create index if not exists votes_award_idx on public.votes (award_id);
 create index if not exists votes_candidate_idx on public.votes (candidate_id);
+-- Un voto por persona y por premio
+create unique index if not exists votes_one_per_voter_award on public.votes (award_id, voter_name);
 
 -- ---------- Settings (una sola fila, id = 1) ----------
 create table if not exists public.settings (
@@ -52,11 +54,11 @@ create table if not exists public.settings (
 
 insert into public.settings (id) values (1) on conflict (id) do nothing;
 
--- ---------- RLS: permisivo a propósito ----------
--- No hay usuarios. Cualquiera con la anon key puede leer y votar.
--- Las escrituras de admin pasan por /api/admin (que valida ADMIN_KEY),
--- pero esa ruta usa la misma anon key, así que las políticas también
--- permiten update/delete. Para una juntada entre amigos alcanza y sobra.
+-- ---------- RLS ----------
+-- La anon key (la que está en el navegador) solo puede leer candidatos,
+-- premios y settings, e insertar votos. NO puede leer votos ni modificar nada.
+-- Todo lo de admin/gala/control pasa por las API routes, que validan ADMIN_KEY
+-- y usan SUPABASE_SECRET_KEY (ignora RLS).
 alter table public.candidates enable row level security;
 alter table public.awards     enable row level security;
 alter table public.votes      enable row level security;
@@ -65,24 +67,20 @@ alter table public.settings   enable row level security;
 drop policy if exists "public select" on public.candidates;
 drop policy if exists "public write"  on public.candidates;
 create policy "public select" on public.candidates for select using (true);
-create policy "public write"  on public.candidates for all using (true) with check (true);
 
 drop policy if exists "public select" on public.awards;
 drop policy if exists "public write"  on public.awards;
 create policy "public select" on public.awards for select using (true);
-create policy "public write"  on public.awards for all using (true) with check (true);
 
 drop policy if exists "public select" on public.votes;
 drop policy if exists "public insert" on public.votes;
 drop policy if exists "public write"  on public.votes;
-create policy "public select" on public.votes for select using (true);
 create policy "public insert" on public.votes for insert with check (true);
-create policy "public write"  on public.votes for all using (true) with check (true);
 
+-- settings necesita select público para que Realtime entregue los cambios.
 drop policy if exists "public select" on public.settings;
 drop policy if exists "public write"  on public.settings;
 create policy "public select" on public.settings for select using (true);
-create policy "public write"  on public.settings for all using (true) with check (true);
 
 -- ---------- Votos en texto plano ----------
 -- El trigger guarda el título del premio y el nombre del votado como texto
@@ -98,6 +96,9 @@ as $$
 begin
   select a.title into new.award_title from public.awards a where a.id = new.award_id;
   select c.name into new.candidate_name from public.candidates c where c.id = new.candidate_id;
+  if new.voter_name = new.candidate_name then
+    raise exception 'No te podés votar a vos mismo' using errcode = 'P0001';
+  end if;
   return new;
 end;
 $$;

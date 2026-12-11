@@ -18,7 +18,7 @@ Stack: Next.js (App Router) + TypeScript + Tailwind + Framer Motion · Supabase 
 1. Creá un proyecto en [supabase.com](https://supabase.com) (plan gratis).
 2. **SQL Editor → New query**: pegá [`supabase/schema.sql`](supabase/schema.sql) y dale **Run**.
 3. Otra query: pegá [`supabase/seed.sql`](supabase/seed.sql) y **Run** (8 candidatos y 8 premios de ejemplo; después los editás desde `/admin`).
-4. **Project Settings → API**: copiá la **Project URL** y la **anon / publishable key**.
+4. **Project Settings → API Keys**: copiá la **Project URL**, la **publishable key** (`sb_publishable_…`, va en `NEXT_PUBLIC_SUPABASE_ANON_KEY`) y una **secret key** (`sb_secret_…`, va en `SUPABASE_SECRET_KEY`; solo servidor, nunca en una variable `NEXT_PUBLIC`).
 
 El schema ya habilita Realtime en `settings`. Para verificarlo: **Database → Publications → supabase_realtime** tiene que incluir `settings`.
 
@@ -71,8 +71,8 @@ Para probar desde el celu en la misma red: `npm run dev -- -H 0.0.0.0` y entrá 
 
 1. Subí el repo a GitHub.
 2. En [vercel.com](https://vercel.com): **Add New → Project →** importá el repo (framework: Next.js, sin cambios).
-3. En **Environment Variables** cargá las 8 variables de `.env.local.example`:
-   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ADMIN_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `NEXT_PUBLIC_R2_PUBLIC_URL`.
+3. En **Environment Variables** cargá las 9 variables de `.env.local.example` (`ADMIN_KEY`, `SUPABASE_SECRET_KEY` y las claves de R2 como **Secret**):
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY`, `ADMIN_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `NEXT_PUBLIC_R2_PUBLIC_URL`.
 4. **Deploy**. Después agregá la URL final (`https://TU-APP.vercel.app`) al CORS de R2.
 
 > Si cambiás una variable `NEXT_PUBLIC_*`, hacé **Redeploy**, porque se meten en el build.
@@ -86,6 +86,12 @@ Para probar desde el celu en la misma red: `npm run dev -- -H 0.0.0.0` y entrá 
 
 Cada premio tiene 6 pasos: presentación → nominados → redoble (pasa solo a la revelación) → ganador → ¿por qué ganó? → gráfico. Después del último premio sale la pantalla final con todos los ganadores. Si se recarga la página, la gala sigue donde estaba, porque la posición vive en `settings`.
 
-## Seguridad (a propósito, poca)
+## Seguridad
 
-No hay usuarios. Las escrituras de admin pasan por `/api/admin`, que valida `ADMIN_KEY`, pero las políticas RLS son permisivas: alguien con la anon key y ganas de joder podría escribir en la base. Para una juntada entre amigos alcanza.
+No hay usuarios: alcanza con `ADMIN_KEY`.
+
+- La **publishable key** (la del navegador) solo puede leer candidatos, premios y settings, e **insertar** votos. No puede leer votos ni modificar nada (RLS).
+- `/admin`, `/show` y `/control` leen los votos por `/api/admin/data`, que valida `ADMIN_KEY` y usa `SUPABASE_SECRET_KEY` del lado del servidor.
+- `/api/voters` es público pero solo devuelve **quiénes** ya votaron, no qué votaron.
+- En la base: un voto por persona y por premio (índice único), y nadie se puede votar a sí mismo (trigger).
+- Para ver quién votó qué: Supabase → Table Editor → `votos_legibles`, o la pestaña **Votantes** del admin.
