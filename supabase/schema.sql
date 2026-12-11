@@ -140,10 +140,14 @@ create table if not exists public.runoff_votes (
   award_id        uuid not null references public.awards(id) on delete cascade,
   candidate_id    uuid not null references public.candidates(id) on delete cascade,
   voter_name      text not null,
+  -- La frase o video de la primera vuelta que eligió (null si el finalista no tenía).
+  vote_id         uuid references public.votes(id) on delete set null,
   award_title     text,
   candidate_name  text,
   created_at      timestamptz not null default now()
 );
+
+alter table public.runoff_votes add column if not exists vote_id uuid references public.votes(id) on delete set null;
 
 create unique index if not exists runoff_one_per_voter_award on public.runoff_votes (award_id, voter_name);
 
@@ -170,6 +174,12 @@ begin
     where f.award_id = new.award_id and f.candidate_id = new.candidate_id
   ) then
     raise exception 'Ese candidato no está en la segunda vuelta' using errcode = 'P0001';
+  end if;
+  if new.vote_id is not null and not exists (
+    select 1 from public.votes v
+    where v.id = new.vote_id and v.award_id = new.award_id and v.candidate_id = new.candidate_id
+  ) then
+    raise exception 'Esa frase o video no corresponde a ese candidato' using errcode = 'P0001';
   end if;
   select a.title into new.award_title from public.awards a where a.id = new.award_id;
   select c.name into new.candidate_name from public.candidates c where c.id = new.candidate_id;

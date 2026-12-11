@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import type { AllData, Award, Candidate, Finalist, Settings } from "./types";
+import type { AllData, Award, Candidate, Finalist, RunoffOption, Settings } from "./types";
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 1,
@@ -55,6 +55,14 @@ export async function fetchFinalists(): Promise<Finalist[]> {
   const { data, error } = await getSupabase().from("runoff_finalists").select("award_id,candidate_id");
   if (error) throw error;
   return data ?? [];
+}
+
+/** Frases y videos de la primera vuelta de los finalistas (anónimos). */
+export async function fetchRunoffOptions(): Promise<RunoffOption[]> {
+  const res = await fetch("/api/runoff-options", { cache: "no-store" });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
+  return (json.options ?? []) as RunoffOption[];
 }
 
 /** Nombres de quienes ya votaron (round 2 = segunda vuelta). */

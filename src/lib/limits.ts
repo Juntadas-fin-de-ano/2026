@@ -27,6 +27,6 @@ export function validateUpload(contentType: string, size: number): string | null
   if (!isImage && !isVideo) return "Ese tipo de archivo no va. Probá con una foto o un video MP4/MOV/WebM.";
   if (isImage && size > MAX_IMAGE_BYTES) return "La imagen pesa más de 10 MB.";
   if (isVideo && size > MAX_VIDEO_BYTES)
-    return "El video pesa más de 50 MB. Subilo a YouTube, Instagram o Drive y pegá el link.";
+    return "El video pesa más de 50 MB. Recortalo o mandalo en menor calidad.";
   return null;
 }

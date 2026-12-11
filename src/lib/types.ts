@@ -49,7 +49,19 @@ export interface RunoffVote {
   award_id: string;
   candidate_id: string;
   voter_name: string;
+  /** La frase o video de la primera vuelta que eligió (null si el finalista no tenía). */
+  vote_id: string | null;
   created_at: string;
+}
+
+/** Una frase o video de la primera vuelta que se puede elegir en la segunda (sin quién la mandó). */
+export interface RunoffOption {
+  id: string;
+  award_id: string;
+  candidate_id: string;
+  content_type: ContentType;
+  text: string | null;
+  media_url: string | null;
 }
 
 export interface AllData {

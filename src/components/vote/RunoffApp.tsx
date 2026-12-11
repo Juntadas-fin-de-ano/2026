@@ -2,20 +2,33 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Award, Candidate, Finalist } from "@/lib/types";
-import { fetchAwards, fetchCandidates, fetchFinalists, fetchSettings, fetchVoters } from "@/lib/data";
+import type { Award, Candidate, Finalist, RunoffOption } from "@/lib/types";
+import {
+  fetchAwards,
+  fetchCandidates,
+  fetchFinalists,
+  fetchRunoffOptions,
+  fetchSettings,
+  fetchVoters,
+} from "@/lib/data";
+import { prettyHost } from "@/lib/media";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 import { Closed, NamePicker, Sent } from "./common";
 
-const DRAFT_KEY = "premios2026-runoff-draft";
+const DRAFT_KEY = "premios2026-runoff-draft-v2";
 
 interface Draft {
   voterName: string;
   stage: "who" | "ballot";
-  /** award_id → candidate_id */
-  picks: Record<string, string>;
+  picks: Record<string, Pick>;
+}
+
+interface Pick {
+  candidateId: string;
+  /** La frase/video elegida; null si el finalista no tenía ninguna. */
+  voteId: string | null;
 }
 
 const EMPTY_DRAFT: Draft = { voterName: "", stage: "who", picks: {} };
@@ -24,10 +37,13 @@ type Phase = "loading" | "error" | "closed" | "voting" | "sending" | "sent";
 
 interface RunoffAward {
   award: Award;
-  finalists: Candidate[];
+  finalists: { candidate: Candidate; options: RunoffOption[] }[];
 }
 
-/** Segunda vuelta: cada uno elige entre los finalistas de cada premio. Sin "¿por qué?". */
+/**
+ * Segunda vuelta: por cada premio se elige una frase o video (de la primera vuelta) de
+ * alguno de los finalistas; cuenta como voto para ese finalista.
+ */
 export function RunoffApp() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [errorMsg, setErrorMsg] = useState("");
@@ -40,17 +56,18 @@ export function RunoffApp() {
     let cancelled = false;
     (async () => {
       try {
-        const [settings, awards, c, finalists, done] = await Promise.all([
+        const [settings, awards, c, finalists, options, done] = await Promise.all([
           fetchSettings(),
           fetchAwards(),
           fetchCandidates(),
           fetchFinalists(),
+          fetchRunoffOptions(),
           fetchVoters(2).catch(() => [] as string[]),
         ]);
         if (cancelled) return;
         setCandidates(c);
         setVoters(done);
-        setItems(buildItems(awards, c, finalists));
+        setItems(buildItems(awards, c, finalists, options));
         try {
           const saved = localStorage.getItem(DRAFT_KEY);
           if (saved) {
@@ -90,7 +107,8 @@ export function RunoffApp() {
     try {
       const rows = items.map((it) => ({
         award_id: it.award.id,
-        candidate_id: draft.picks[it.award.id],
+        candidate_id: draft.picks[it.award.id].candidateId,
+        vote_id: draft.picks[it.award.id].voteId,
         voter_name: name,
       }));
       const { error } = await getSupabase().from("runoff_votes").insert(rows);
@@ -104,6 +122,11 @@ export function RunoffApp() {
         }
         if (error.message?.includes("votar a vos mismo")) {
           alert("No te podés votar a vos mismo. 😏");
+          setPhase("voting");
+          return;
+        }
+        if (error.message?.includes("no corresponde")) {
+          alert("Alguna frase o video ya no está disponible. Recargá la página y elegí de nuevo.");
           setPhase("voting");
           return;
         }
@@ -159,7 +182,9 @@ export function RunoffApp() {
                 <p className="max-w-sm text-lg leading-snug text-ivory/85">
                   {items.length === 1 ? "Un premio quedó" : `${items.length} premios quedaron`} peleados.
                   <br />
-                  <span className="text-muted">Ahora elegís solo entre los que llegaron a la final.</span>
+                  <span className="text-muted">
+                    Ahora elegís la mejor frase o video de los finalistas. El que elijas suma para su candidato.
+                  </span>
                 </p>
                 <div className="mt-8 w-full max-w-md text-left">
                   <NamePicker
@@ -169,7 +194,7 @@ export function RunoffApp() {
                       setDraft((d) => ({
                         ...d,
                         voterName,
-                        picks: Object.fromEntries(Object.entries(d.picks).filter(([, id]) => id !== meId)),
+                        picks: Object.fromEntries(Object.entries(d.picks).filter(([, p]) => p.candidateId !== meId)),
                       }));
                     }}
                     voters={voters}
@@ -183,7 +208,7 @@ export function RunoffApp() {
                   Desempate
                 </h2>
                 <p className="mb-6 text-center text-muted">
-                  {draft.voterName}, elegí uno por premio. Sin vueltas, sin explicaciones.
+                  {draft.voterName}, elegí la mejor frase o video de cada premio. Suma para su candidato.
                 </p>
                 <div className="space-y-6">
                   {items.map((it) => (
@@ -192,7 +217,7 @@ export function RunoffApp() {
                       item={it}
                       selfId={selfId}
                       picked={draft.picks[it.award.id]}
-                      onPick={(id) => setDraft((d) => ({ ...d, picks: { ...d.picks, [it.award.id]: id } }))}
+                      onPick={(p) => setDraft((d) => ({ ...d, picks: { ...d.picks, [it.award.id]: p } }))}
                     />
                   ))}
                 </div>
@@ -243,11 +268,24 @@ export function RunoffApp() {
   );
 }
 
-function buildItems(awards: Award[], candidates: Candidate[], finalists: Finalist[]): RunoffAward[] {
+function buildItems(
+  awards: Award[],
+  candidates: Candidate[],
+  finalists: Finalist[],
+  options: RunoffOption[],
+): RunoffAward[] {
   return awards
     .map((award) => {
       const ids = new Set(finalists.filter((f) => f.award_id === award.id).map((f) => f.candidate_id));
-      return { award, finalists: candidates.filter((c) => ids.has(c.id)) };
+      return {
+        award,
+        finalists: candidates
+          .filter((c) => ids.has(c.id))
+          .map((candidate) => ({
+            candidate,
+            options: options.filter((o) => o.award_id === award.id && o.candidate_id === candidate.id),
+          })),
+      };
     })
     .filter((it) => it.finalists.length > 0);
 }
@@ -260,56 +298,131 @@ function RunoffCard({
 }: {
   item: RunoffAward;
   selfId: string | undefined;
-  picked: string | undefined;
-  onPick: (id: string) => void;
+  picked: Pick | undefined;
+  onPick: (p: Pick) => void;
 }) {
   const { award, finalists } = item;
   return (
     <section className="gold-border rounded-3xl p-4">
-      <div className="mb-3 flex items-center gap-3">
+      <div className="mb-4 flex items-center gap-3">
         <span className="text-4xl">{award.emoji ?? "🏆"}</span>
         <h3 className="font-display text-2xl leading-tight italic text-gold">{award.title}</h3>
       </div>
-      <div className={`grid gap-3 ${finalists.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-        {finalists.map((c) => {
-          const selected = picked === c.id;
+      <div className="space-y-5">
+        {finalists.map(({ candidate: c, options }) => {
           const isSelf = c.id === selfId;
           return (
-            <motion.button
-              key={c.id}
-              type="button"
-              disabled={isSelf}
-              whileTap={isSelf ? undefined : { scale: 0.95 }}
-              onClick={() => onPick(c.id)}
-              aria-pressed={selected}
-              className={`relative overflow-hidden rounded-2xl text-left transition-shadow disabled:opacity-35 disabled:grayscale ${
-                selected
-                  ? "shadow-[0_0_0_3px_var(--color-gold),0_12px_40px_-8px_rgba(233,196,106,0.55)]"
-                  : "shadow-[0_0_0_1px_rgba(233,196,106,0.2)]"
-              }`}
-            >
-              <div className="aspect-square">
-                <Avatar candidate={c} textClass="text-4xl" className={selected ? "" : "opacity-85"} />
-              </div>
-              <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink via-ink/80 to-transparent px-2.5 pt-6 pb-2">
-                <span className={`block truncate font-semibold ${selected ? "text-gold" : "text-ivory"}`}>
-                  {c.name}
+            <div key={c.id} className={isSelf ? "opacity-40 grayscale" : ""}>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="h-9 w-9 shrink-0 overflow-hidden rounded-full">
+                  <Avatar candidate={c} textClass="text-xs" />
                 </span>
-                {isSelf && <span className="block text-xs text-muted">Sos vos 😏</span>}
+                <span className="font-semibold">{c.name}</span>
+                {isSelf && <span className="text-xs text-muted">· Sos vos 😏</span>}
               </div>
-              {selected && (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  className="btn-gold absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full font-bold"
-                >
-                  ✓
-                </motion.span>
-              )}
-            </motion.button>
+              <div className="space-y-2">
+                {options.length === 0 ? (
+                  <OptionCard
+                    selected={picked?.candidateId === c.id && picked.voteId === null}
+                    disabled={isSelf}
+                    onSelect={() => onPick({ candidateId: c.id, voteId: null })}
+                  >
+                    <p className="text-ivory/70">
+                      Nadie mandó frase ni video. Votar a <b>{c.name}</b> igual.
+                    </p>
+                  </OptionCard>
+                ) : (
+                  options.map((o) => (
+                    <OptionCard
+                      key={o.id}
+                      selected={picked?.voteId === o.id}
+                      disabled={isSelf}
+                      onSelect={() => onPick({ candidateId: c.id, voteId: o.id })}
+                    >
+                      <OptionContent option={o} />
+                    </OptionCard>
+                  ))
+                )}
+              </div>
+            </div>
           );
         })}
       </div>
     </section>
   );
+}
+
+function OptionCard({
+  selected,
+  disabled,
+  onSelect,
+  children,
+}: {
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-pressed={selected}
+      aria-disabled={disabled}
+      onClick={() => !disabled && onSelect()}
+      onKeyDown={(e) => !disabled && (e.key === "Enter" || e.key === " ") && onSelect()}
+      className={`relative rounded-2xl p-3 pr-12 transition-shadow ${
+        disabled ? "pointer-events-none" : "cursor-pointer"
+      } ${
+        selected
+          ? "bg-gold/10 shadow-[0_0_0_3px_var(--color-gold)]"
+          : "bg-ink/60 shadow-[0_0_0_1px_rgba(233,196,106,0.2)]"
+      }`}
+    >
+      {children}
+      <span
+        className={`absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${
+          selected ? "btn-gold" : "border border-gold/30"
+        }`}
+      >
+        {selected ? "✓" : ""}
+      </span>
+    </div>
+  );
+}
+
+function OptionContent({ option: o }: { option: RunoffOption }) {
+  if (o.content_type === "text") {
+    return <p className="font-display text-xl leading-snug italic">“{o.text}”</p>;
+  }
+  if (o.content_type === "video" && o.media_url) {
+    return (
+      <video
+        src={o.media_url}
+        controls
+        playsInline
+        preload="metadata"
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-64 w-full rounded-xl bg-black"
+      />
+    );
+  }
+  if (o.content_type === "image" && o.media_url) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={o.media_url} alt="" className="max-h-64 w-full rounded-xl object-contain" />;
+  }
+  if (o.media_url) {
+    return (
+      <a
+        href={o.media_url}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="text-gold underline"
+      >
+        🔗 {prettyHost(o.media_url)}
+      </a>
+    );
+  }
+  return null;
 }

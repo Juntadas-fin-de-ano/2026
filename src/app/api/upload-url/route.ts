@@ -47,6 +47,10 @@ export async function POST(req: Request) {
     }
     key = `candidates/${randomUUID()}.${extFor(contentType)}`;
   } else {
+    // En los votos solo se suben videos (las frases van como texto).
+    if (!contentType.startsWith("video/")) {
+      return Response.json({ error: "En los votos solo se pueden subir videos." }, { status: 400 });
+    }
     if (!body.awardId || !UUID_RE.test(body.awardId)) {
       return Response.json({ error: "Falta el premio." }, { status: 400 });
     }

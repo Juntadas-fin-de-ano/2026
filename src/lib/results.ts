@@ -73,7 +73,15 @@ export function computeAwardResult(
 
   const withContent = awardVotes.filter((v) => winnerIds.has(v.candidate_id) && hasContent(v));
   const featured = withContent.filter((v) => v.featured);
-  const reasons = featured.length > 0 ? featured : withContent;
+  let reasons = featured.length > 0 ? featured : withContent;
+
+  // En segunda vuelta se votan frases/videos: se muestra la más elegida (o las empatadas).
+  if (round === 2) {
+    const picks = new Map<string, number>();
+    for (const r of awardRunoff) if (r.vote_id) picks.set(r.vote_id, (picks.get(r.vote_id) ?? 0) + 1);
+    const top = Math.max(0, ...withContent.map((v) => picks.get(v.id) ?? 0));
+    if (top > 0) reasons = withContent.filter((v) => (picks.get(v.id) ?? 0) === top);
+  }
 
   return {
     award,

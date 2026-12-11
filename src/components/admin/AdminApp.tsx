@@ -362,7 +362,14 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
       {open && (
         <ul className="mt-4 grid gap-3 sm:grid-cols-2">
           {votes.map((v) => (
-            <VoteItem key={v.id} vote={v} candidate={byId.get(v.candidate_id)} act={act} busy={busy} />
+            <VoteItem
+              key={v.id}
+              vote={v}
+              candidate={byId.get(v.candidate_id)}
+              runoffPicks={runoff.filter((r) => r.vote_id === v.id).length}
+              act={act}
+              busy={busy}
+            />
           ))}
         </ul>
       )}
@@ -427,7 +434,7 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
         <>
           <p className="mb-3 text-sm text-ivory/80">
             Todos vuelven a votar, pero solo entre los 2 más votados de cada premio (o más, si hay empate en el
-            segundo puesto). Si en un premio votaron a uno solo, se le suma un rival al azar. Sin &quot;¿por qué?&quot;: en la gala se usan los contenidos de la primera vuelta.
+            segundo puesto). Si en un premio votaron a uno solo, se le suma un rival al azar. En vez de elegir al candidato, cada uno elige la mejor frase o video que mandaron para los finalistas, y eso suma para su candidato. En la gala, el &quot;¿Por qué ganó?&quot; muestra la más elegida.
           </p>
           {preview.length > 0 && (
             <ul className="mb-3 space-y-1 text-sm">
@@ -494,11 +501,13 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
 function VoteItem({
   vote,
   candidate,
+  runoffPicks,
   act,
   busy,
 }: {
   vote: Vote;
   candidate?: Candidate;
+  runoffPicks: number;
   act: Act;
   busy: boolean;
 }) {
@@ -510,6 +519,11 @@ function VoteItem({
         <span>
           <b className="text-gold">{candidate?.name ?? "?"}</b>
         </span>
+        {runoffPicks > 0 && (
+          <span className="rounded-full bg-gold/15 px-2 py-0.5 text-xs font-semibold text-gold">
+            ⚔️ {runoffPicks} {runoffPicks === 1 ? "lo eligió" : "lo eligieron"}
+          </span>
+        )}
       </div>
       <VotePreview vote={vote} />
       <div className="mt-3 flex gap-2">

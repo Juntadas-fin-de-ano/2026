@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     sb.from("votes").select("*").order("created_at"),
     sb.from("settings").select("id,voting_open,runoff_open,show_award_index,show_step").eq("id", 1).maybeSingle(),
     sb.from("runoff_finalists").select("award_id,candidate_id"),
-    sb.from("runoff_votes").select("id,award_id,candidate_id,voter_name,created_at").order("created_at"),
+    sb.from("runoff_votes").select("id,award_id,candidate_id,voter_name,vote_id,created_at").order("created_at"),
   ]);
   const error =
     candidates.error ?? awards.error ?? votes.error ?? settings.error ?? finalists.error ?? runoffVotes.error;

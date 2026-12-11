@@ -3,9 +3,8 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { ContentType } from "@/lib/types";
-import { compressImage, uploadToR2 } from "@/lib/upload";
+import { uploadToR2 } from "@/lib/upload";
 import { MAX_VIDEO_BYTES, VIDEO_TYPES } from "@/lib/limits";
-import { isValidUrl, linkKind } from "@/lib/media";
 
 export interface Reason {
   type: ContentType;
@@ -25,9 +24,7 @@ export const EMPTY_REASON: Reason = {
 
 const TABS: { id: ContentType; label: string; icon: string }[] = [
   { id: "text", label: "Frase", icon: "💬" },
-  { id: "image", label: "Imagen", icon: "📸" },
   { id: "video", label: "Video", icon: "🎬" },
-  { id: "link", label: "Link", icon: "🔗" },
   { id: "none", label: "Solo porque sí", icon: "🤷" },
 ];
 
@@ -39,9 +36,6 @@ function guessType(file: File): string {
   if (ext === "mov") return "video/quicktime";
   if (ext === "mp4" || ext === "m4v") return "video/mp4";
   if (ext === "webm") return "video/webm";
-  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
-  if (ext === "png") return "image/png";
-  if (ext === "heic") return "image/heic";
   return "";
 }
 
@@ -63,41 +57,31 @@ export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Pr
     onChange({ ...value, type });
   };
 
-  async function handleFile(file: File | undefined, kind: "image" | "video") {
+  async function handleFile(file: File | undefined) {
     if (!file) return;
     setError(null);
     setTooBigVideo(false);
     const type = guessType(file);
 
-    if (kind === "video") {
-      if (!(VIDEO_TYPES as readonly string[]).includes(type)) {
-        setError("Ese formato de video no va. Usá MP4, MOV o WebM.");
-        return;
-      }
-      if (file.size > MAX_VIDEO_BYTES) {
-        setTooBigVideo(true);
-        return;
-      }
-    } else if (!type.startsWith("image/")) {
-      setError("Eso no parece una imagen.");
+    if (!(VIDEO_TYPES as readonly string[]).includes(type)) {
+      setError("Ese formato de video no va. Usá MP4, MOV o WebM.");
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setTooBigVideo(true);
       return;
     }
 
     onUploadingChange(true);
     setProgress(0);
     try {
-      let blob: Blob = file.type ? file : new Blob([file], { type });
-      if (kind === "image") blob = await compressImage(file);
+      const blob: Blob = file.type ? file : new Blob([file], { type });
       const url = await uploadToR2(blob, {
         purpose: "vote",
         awardId,
         onProgress: setProgress,
       });
-      onChange(
-        kind === "image"
-          ? { ...value, type: "image", imageUrl: url }
-          : { ...value, type: "video", videoUrl: url },
-      );
+      onChange({ ...value, type: "video", videoUrl: url });
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo subir. Probá de nuevo.");
     } finally {
@@ -159,23 +143,14 @@ export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Pr
             </div>
           )}
 
-          {(value.type === "image" || value.type === "video") && (
+          {value.type === "video" && (
             <MediaPane
-              kind={value.type}
-              url={value.type === "image" ? value.imageUrl : value.videoUrl}
+              url={value.videoUrl}
               progress={progress}
-              onFile={(f) => handleFile(f, value.type as "image" | "video")}
-              onClear={() =>
-                onChange(
-                  value.type === "image"
-                    ? { ...value, imageUrl: null }
-                    : { ...value, videoUrl: null },
-                )
-              }
+              onFile={handleFile}
+              onClear={() => onChange({ ...value, videoUrl: null })}
             />
           )}
-
-          {value.type === "link" && <LinkPane value={value.link} onChange={(link) => onChange({ ...value, link })} />}
 
           {value.type === "none" && (
             <p className="py-2 text-center text-muted">
@@ -187,17 +162,7 @@ export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Pr
 
       {tooBigVideo && (
         <div className="mt-3 rounded-2xl border border-wine bg-wine/30 p-3 text-sm">
-          <p>
-            Ese video pesa más de 50 MB. 🐘 Subilo a <b>YouTube</b>, <b>Instagram</b> o <b>Drive</b> y
-            pegá el link.
-          </p>
-          <button
-            type="button"
-            onClick={() => setType("link")}
-            className="mt-2 min-h-11 rounded-full border border-gold/40 px-4 font-semibold text-gold"
-          >
-            Pegar un link
-          </button>
+          <p>Ese video pesa más de 50 MB. 🐘 Recortalo o mandalo en menor calidad y probá de nuevo.</p>
         </div>
       )}
       {error && <p className="mt-3 rounded-2xl bg-wine/40 p-3 text-sm">{error}</p>}
@@ -206,13 +171,11 @@ export function ReasonPicker({ awardId, value, onChange, onUploadingChange }: Pr
 }
 
 function MediaPane({
-  kind,
   url,
   progress,
   onFile,
   onClear,
 }: {
-  kind: "image" | "video";
   url: string | null;
   progress: number | null;
   onFile: (f: File | undefined) => void;
@@ -220,7 +183,7 @@ function MediaPane({
 }) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
-  const accept = kind === "image" ? "image/*" : VIDEO_TYPES.join(",") + ",video/*";
+  const accept = VIDEO_TYPES.join(",") + ",video/*";
 
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
     onFile(e.target.files?.[0]);
@@ -231,7 +194,7 @@ function MediaPane({
     return (
       <div className="py-3">
         <div className="mb-2 flex justify-between text-sm">
-          <span className="text-muted">Subiendo{kind === "video" ? " el video" : " la foto"}…</span>
+          <span className="text-muted">Subiendo el video…</span>
           <span className="font-semibold text-gold">{Math.round(progress * 100)}%</span>
         </div>
         <div className="h-3 overflow-hidden rounded-full bg-smoke">
@@ -249,12 +212,7 @@ function MediaPane({
     return (
       <div>
         <div className="overflow-hidden rounded-2xl border border-gold/30 bg-ink">
-          {kind === "image" ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt="Tu imagen" className="max-h-72 w-full object-contain" />
-          ) : (
-            <video src={url} controls playsInline className="max-h-72 w-full" />
-          )}
+          <video src={url} controls playsInline className="max-h-72 w-full" />
         </div>
         <button
           type="button"
@@ -269,22 +227,15 @@ function MediaPane({
 
   return (
     <div className="grid grid-cols-2 gap-3">
-      <input
-        ref={cameraRef}
-        type="file"
-        accept={kind === "image" ? "image/*" : "video/*"}
-        capture="environment"
-        className="hidden"
-        onChange={pick}
-      />
+      <input ref={cameraRef} type="file" accept="video/*" capture="environment" className="hidden" onChange={pick} />
       <input ref={galleryRef} type="file" accept={accept} className="hidden" onChange={pick} />
       <button
         type="button"
         onClick={() => cameraRef.current?.click()}
         className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border border-gold/30 bg-ink/60 p-3 text-sm font-semibold active:scale-95"
       >
-        <span className="text-3xl">{kind === "image" ? "📷" : "🎥"}</span>
-        {kind === "image" ? "Sacar foto" : "Grabar video"}
+        <span className="text-3xl">🎥</span>
+        Grabar video
       </button>
       <button
         type="button"
@@ -294,40 +245,7 @@ function MediaPane({
         <span className="text-3xl">🖼️</span>
         Elegir de la galería
       </button>
-      <p className="col-span-2 text-center text-xs text-muted">
-        {kind === "image" ? "Hasta 10 MB. La achicamos nosotros." : "Hasta 50 MB. Si es más largo, mejor un link."}
-      </p>
-    </div>
-  );
-}
-
-function LinkPane({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const valid = isValidUrl(value);
-  const kind = valid ? linkKind(value.trim()) : null;
-  const hint =
-    kind === "youtube"
-      ? "YouTube ✓ Se va a ver en la tele."
-      : kind === "drive"
-        ? "Drive ✓ Acordate de compartirlo como “cualquiera con el link”."
-        : kind === "instagram"
-          ? "Instagram ✓ Se va a mostrar el link en pantalla."
-          : kind
-            ? "Link ✓"
-            : null;
-  return (
-    <div>
-      <input
-        type="url"
-        inputMode="url"
-        autoComplete="off"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="https://youtu.be/…"
-        className="min-h-12 w-full rounded-2xl border border-gold/25 bg-ink/70 px-4 text-base text-ivory placeholder:text-muted/70 focus:border-gold focus:outline-none"
-      />
-      <p className={`mt-2 text-sm ${value && !valid ? "text-red-300" : "text-muted"}`}>
-        {value && !valid ? "Eso no parece un link. Tiene que empezar con https://" : hint ?? "YouTube, Instagram, Drive o lo que sea."}
-      </p>
+      <p className="col-span-2 text-center text-xs text-muted">Hasta 50 MB.</p>
     </div>
   );
 }
@@ -339,9 +257,7 @@ export function reasonToRow(r: Reason): {
   media_url: string | null;
 } {
   if (r.type === "text" && r.text.trim()) return { content_type: "text", text: r.text.trim(), media_url: null };
-  if (r.type === "image" && r.imageUrl) return { content_type: "image", text: null, media_url: r.imageUrl };
   if (r.type === "video" && r.videoUrl) return { content_type: "video", text: null, media_url: r.videoUrl };
-  if (r.type === "link" && isValidUrl(r.link)) return { content_type: "link", text: null, media_url: r.link.trim() };
   return { content_type: "none", text: null, media_url: null };
 }
 
