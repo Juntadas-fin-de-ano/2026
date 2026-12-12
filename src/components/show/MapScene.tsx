@@ -18,14 +18,14 @@ interface Slot {
 
 // Un lugar temático por premio, en el orden de los premios.
 const SLOTS: Slot[] = [
-  { icon: "♨️", place: "Termas Tibias" },
-  { icon: "🏡", place: "Casita del Mimo" },
-  { icon: "🎭", place: "Teatro de la Isla" },
-  { icon: "🏰", place: "Castillo de la Patrona" },
-  { icon: "🗼", place: "Mirador Porteño" },
-  { icon: "🏛️", place: "Archivo Histórico" },
-  { icon: "🎩", place: "Salón del Rabino" },
-  { icon: "🎬", place: "Cine Central" },
+  { icon: "♨️", place: "Las Termas" },
+  { icon: "🎪", place: "El Circo" },
+  { icon: "🎭", place: "El Teatro" },
+  { icon: "🐕", place: "La Jaula" },
+  { icon: "🗼", place: "El Mirador" },
+  { icon: "📚", place: "La Biblioteca" },
+  { icon: "🏦", place: "El Banco" },
+  { icon: "🎬", place: "El Cine" },
 ];
 
 /** Nombre e ícono del lugar del premio i (también lo usa el control remoto). */
@@ -54,8 +54,7 @@ export function MapScene({
   onFinal: () => void;
 }) {
   const total = results.length;
-  const doneCount = results.filter((r) => done.includes(r.award.id)).length;
-  const allDone = total > 0 && doneCount === total;
+  const allDone = total > 0 && results.every((r) => done.includes(r.award.id));
   // Al salir, AnimatePresence pasa como dato el premio elegido: la cámara vuela hacia ahí.
   const isPresent = useIsPresent();
   const target = usePresenceData() as number | undefined;
@@ -77,20 +76,6 @@ export function MapScene({
       exit={{ opacity: 0, transition: { duration: 0.35, delay: 1.0 } }}
     >
       <Island3D results={results} done={done} from={from} leavingTo={leavingTo} onPick={onPick} />
-
-      <motion.div
-        className="pointer-events-none absolute top-[3vh] left-1/2 -translate-x-1/2 text-center"
-        initial={{ y: "-3vh", opacity: 0 }}
-        animate={{ y: 0, opacity: leavingTo == null ? 1 : 0 }}
-        transition={{ delay: leavingTo == null ? 0.8 : 0, duration: 0.6 }}
-      >
-        <div className="font-display text-[clamp(2rem,7vh,10rem)] leading-none italic drop-shadow-[0_0.5vh_1.5vh_rgba(0,0,0,0.65)]">
-          <span className="text-gold text-gold-shine">Isla de los Premios</span>
-        </div>
-        <div className="mt-[0.8vh] text-[clamp(0.8rem,2.2vh,3rem)] font-semibold tracking-[0.35em] text-ivory uppercase drop-shadow-[0_0.3vh_0.8vh_rgba(0,0,0,0.9)]">
-          {allDone ? "¡Se entregaron todos!" : `Elegí un lugar · ${doneCount}/${total} entregados`}
-        </div>
-      </motion.div>
 
       {allDone && leavingTo == null && (
         <motion.button

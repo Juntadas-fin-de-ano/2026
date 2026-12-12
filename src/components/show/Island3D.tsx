@@ -18,24 +18,37 @@ declare module "@react-three/fiber" {
 
 /* ================= Mundo ================= */
 
-type Kind = "termas" | "casa" | "teatro" | "castillo" | "mirador" | "archivo" | "salon" | "cine";
+type Kind = "termas" | "circo" | "teatro" | "jaula" | "mirador" | "biblioteca" | "banco" | "cine";
 
-/** Lugar de cada premio en el mundo 3D (x, z) y qué edificio tiene. */
+/**
+ * Lugar de cada premio en el mundo 3D (x, z) y qué edificio tiene. Todos en el contorno
+ * de la isla, mezclados para que la ubicación no delate el orden.
+ */
 const PLACES: { x: number; z: number; kind: Kind }[] = [
-  { x: -31, z: 6, kind: "termas" },
-  { x: -20, z: -17, kind: "casa" },
-  { x: 2, z: -25, kind: "teatro" },
-  { x: 24, z: -16, kind: "castillo" },
-  { x: 32, z: 9, kind: "mirador" },
-  { x: 16, z: 27, kind: "archivo" },
-  { x: -13, z: 27, kind: "salon" },
-  { x: 2, z: 4, kind: "cine" },
+  { x: -33, z: 2, kind: "termas" },
+  { x: 23, z: -19, kind: "circo" },
+  { x: 0, z: -27, kind: "teatro" },
+  { x: 0, z: 27, kind: "jaula" },
+  { x: 33, z: 0, kind: "mirador" },
+  { x: -23, z: -19, kind: "biblioteca" },
+  { x: 23, z: 19, kind: "banco" },
+  { x: -23, z: 19, kind: "cine" },
 ];
+
+/** La plaza con la fuente, en el centro. */
+const FOUNTAIN = { x: 0, z: 0 };
 
 function placeAt(i: number) {
   if (i < PLACES.length) return PLACES[i];
   const a = (i - PLACES.length) * 1.1;
-  return { x: Math.cos(a) * 36, z: Math.sin(a) * 30, kind: "casa" as Kind };
+  return { x: Math.cos(a) * 36, z: Math.sin(a) * 30, kind: "teatro" as Kind };
+}
+
+/** Distancia al camino más cercano (de la fuente a cada edificio). */
+function pathDistance(x: number, z: number) {
+  let d = Infinity;
+  for (const p of PLACES) d = Math.min(d, distToSegment(x, z, FOUNTAIN.x, FOUNTAIN.z, p.x, p.z));
+  return d;
 }
 
 const SUN = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(84), THREE.MathUtils.degToRad(140));
@@ -99,6 +112,9 @@ function height(x: number, z: number) {
     const k = smooth(8, 4.5, d);
     if (k > 0) h = h * (1 - k) + padHeight(p) * k;
   }
+  const df = Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z);
+  const kf = smooth(12, 8, df);
+  if (kf > 0) h = h * (1 - kf) + padHeight(FOUNTAIN) * kf;
   return h;
 }
 const padCache = new Map<string, number>();
@@ -138,7 +154,7 @@ function Terrain() {
     const dry = new THREE.Color("#7d8a45");
     const rock = new THREE.Color("#77716a");
     const dirt = new THREE.Color("#93795a");
-    const cine = PLACES[7];
+    const paving = new THREE.Color("#a89a86");
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
@@ -150,10 +166,10 @@ function Terrain() {
       else {
         c.copy(grassA).lerp(grassB, smooth(0.35, 0.7, n));
         c.lerp(dry, smooth(0.55, 0.8, fbm(x * 0.05 + 40, z * 0.05)) * 0.6);
-        // Caminos de tierra desde el cine a cada lugar
-        let dPath = Infinity;
-        for (let p = 0; p < 7; p++) dPath = Math.min(dPath, distToSegment(x, z, cine.x, cine.z, PLACES[p].x, PLACES[p].z));
+        // Caminos de tierra desde la fuente a cada lugar, y la plaza empedrada
+        const dPath = pathDistance(x, z);
         c.lerp(dirt, smooth(1.6, 0.7, dPath + (n - 0.5) * 1.2) * 0.85);
+        c.lerp(paving, smooth(8.6, 7.6, Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z)));
         c.lerp(rock, smooth(0.28, 0.45, slope) + smooth(11, 16, y) * 0.8);
       }
       // Variación fina
@@ -186,16 +202,14 @@ function Forest() {
     const rocks: THREE.Matrix4[] = [];
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    const cine = PLACES[7];
     for (let i = 0; i < 4200 && pines.length + broad.length < 520; i++) {
       const x = (rand(i, 1) - 0.5) * 120;
       const z = (rand(i, 2) - 0.5) * 110;
       const y = height(x, z);
       if (y < 1.8 || y > 15) continue;
       if (PLACES.some((p) => Math.hypot(x - p.x, z - p.z) < 9)) continue;
-      let dPath = Infinity;
-      for (let p = 0; p < 7; p++) dPath = Math.min(dPath, distToSegment(x, z, cine.x, cine.z, PLACES[p].x, PLACES[p].z));
-      if (dPath < 2.6) continue;
+      if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < 11) continue;
+      if (pathDistance(x, z) < 2.6) continue;
       if (fbm(x * 0.06 + 5, z * 0.06 + 9, 3) < 0.42) continue; // claros
       const s = 0.8 + rand(i, 3) * 0.7;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand(i, 4) * Math.PI * 2);
@@ -362,7 +376,6 @@ function Ocean() {
 /* ================= Edificios ================= */
 
 const STONE = "#d8cdb8";
-const ROOF = "#7a3624";
 const WOOD = "#6b4a2f";
 
 function Win({ position, size = [0.5, 0.7] }: { position: [number, number, number]; size?: [number, number] }) {
@@ -399,29 +412,8 @@ function Building({ kind }: { kind: Kind }) {
           </mesh>
         </group>
       );
-    case "casa":
-      return (
-        <group>
-          <mesh {...s} position={[0, 1.5, 0]}>
-            <boxGeometry args={[5, 3, 4]} />
-            <meshStandardMaterial color="#e8dcc4" roughness={0.9} />
-          </mesh>
-          <mesh {...s} position={[0, 3.9, 0]} rotation-y={Math.PI / 4}>
-            <coneGeometry args={[4.1, 2.2, 4]} />
-            <meshStandardMaterial color={ROOF} roughness={0.8} />
-          </mesh>
-          <mesh {...s} position={[1.4, 4.4, -0.6]}>
-            <boxGeometry args={[0.6, 1.6, 0.6]} />
-            <meshStandardMaterial color="#8a6b55" />
-          </mesh>
-          <Win position={[-1.2, 1.7, 2.01]} />
-          <Win position={[1.2, 1.7, 2.01]} />
-          <mesh position={[0, 0.9, 2.01]}>
-            <planeGeometry args={[0.8, 1.6]} />
-            <meshStandardMaterial color={WOOD} />
-          </mesh>
-        </group>
-      );
+    case "circo":
+      return <Circus />;
     case "teatro":
       return (
         <group>
@@ -445,38 +437,8 @@ function Building({ kind }: { kind: Kind }) {
           <Win position={[0, 1.4, 4.21]} size={[1.4, 2]} />
         </group>
       );
-    case "castillo":
-      return (
-        <group>
-          <mesh {...s} position={[0, 1.6, 0]}>
-            <boxGeometry args={[6, 3.2, 5]} />
-            <meshStandardMaterial color="#b9b0a2" roughness={0.95} />
-          </mesh>
-          {[
-            [-3, -2.5],
-            [3, -2.5],
-            [-3, 2.5],
-            [3, 2.5],
-          ].map(([x, z], i) => (
-            <group key={i} position={[x, 0, z]}>
-              <mesh {...s} position={[0, 2.6, 0]}>
-                <cylinderGeometry args={[1, 1.1, 5.2, 14]} />
-                <meshStandardMaterial color="#c4bbac" roughness={0.95} />
-              </mesh>
-              <mesh {...s} position={[0, 6.1, 0]}>
-                <coneGeometry args={[1.3, 2, 14]} />
-                <meshStandardMaterial color="#3b4a6b" />
-              </mesh>
-            </group>
-          ))}
-          <mesh {...s} position={[0, 4.6, 0]}>
-            <boxGeometry args={[2.4, 6, 2.4]} />
-            <meshStandardMaterial color="#c9c0b1" />
-          </mesh>
-          <Win position={[0, 1.2, 2.51]} size={[1.2, 1.8]} />
-          <Win position={[0, 5.4, 1.21]} size={[0.5, 0.8]} />
-        </group>
-      );
+    case "jaula":
+      return <DogCage />;
     case "mirador":
       return (
         <group>
@@ -495,7 +457,7 @@ function Building({ kind }: { kind: Kind }) {
           <Win position={[0, 11.4, 0.81]} size={[0.35, 0.5]} />
         </group>
       );
-    case "archivo":
+    case "banco":
       return (
         <group>
           <mesh {...s} position={[0, 0.3, 0]}>
@@ -516,38 +478,412 @@ function Building({ kind }: { kind: Kind }) {
           <Win position={[0, 1.6, 1.41]} size={[1, 1.8]} />
         </group>
       );
-    case "salon":
-      return (
-        <group>
-          <mesh {...s} position={[0, 1.7, 0]}>
-            <boxGeometry args={[6, 3.4, 4]} />
-            <meshStandardMaterial color="#d9c7a7" />
-          </mesh>
-          <Gable position={[0, 3.4, 0]} size={[6.4, 4.4]} rise={1.7} color="#5b3a2a" />
-          {[-2, -0.7, 0.7, 2].map((x) => (
-            <Win key={x} position={[x, 1.9, 2.01]} size={[0.6, 1.4]} />
-          ))}
-        </group>
-      );
+    case "biblioteca":
+      return <Library />;
     case "cine":
-      return (
-        <group>
-          <mesh {...s} position={[0, 2.4, 0]}>
-            <boxGeometry args={[7, 4.8, 5]} />
-            <meshStandardMaterial color="#6d2a2a" roughness={0.8} />
-          </mesh>
-          <mesh position={[0, 3.6, 2.6]}>
-            <boxGeometry args={[5.4, 1.3, 0.3]} />
-            <meshStandardMaterial color="#fff1c9" emissive="#ffc861" emissiveIntensity={2.6} />
-          </mesh>
-          <mesh {...s} position={[0, 2.5, 3]}>
-            <boxGeometry args={[6, 0.25, 1.4]} />
-            <meshStandardMaterial color="#2a1a14" />
-          </mesh>
-          <Win position={[0, 1.2, 2.51]} size={[2.2, 2.2]} />
-        </group>
-      );
+      return <Cinema />;
   }
+}
+
+/* ---------- Texturas generadas ---------- */
+
+function stripesTexture(a: string, b: string, n: number) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 16;
+  const g = c.getContext("2d")!;
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = i % 2 ? b : a;
+    g.fillRect((i * 256) / n, 0, 256 / n + 1, 16);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function textTexture(
+  text: string,
+  { w = 512, h = 128, bg = "#1a0f0a", fg = "#ffe2a0", font = "bold 90px Georgia", vertical = false } = {},
+) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d")!;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = fg;
+  g.font = font;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  if (vertical) {
+    // Una letra debajo de la otra.
+    const letters = [...text];
+    letters.forEach((ch, i) => g.fillText(ch, w / 2, ((i + 0.5) * h) / letters.length + 4));
+  } else {
+    g.fillText(text, w / 2, h / 2 + 4);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* ---------- Circo ---------- */
+
+function Circus() {
+  const { walls, roof } = useMemo(() => {
+    const walls = stripesTexture("#c8302c", "#f3ead8", 24);
+    const roof = stripesTexture("#c8302c", "#f3ead8", 16);
+    return { walls, roof };
+  }, []);
+  const s = { castShadow: true, receiveShadow: true };
+  return (
+    <group>
+      <mesh {...s} position={[0, 1.6, 0]}>
+        <cylinderGeometry args={[4.2, 4.2, 3.2, 32, 1, true]} />
+        <meshStandardMaterial map={walls} side={THREE.DoubleSide} roughness={0.8} />
+      </mesh>
+      <mesh {...s} position={[0, 5.2, 0]}>
+        <coneGeometry args={[4.7, 4, 32, 1, true]} />
+        <meshStandardMaterial map={roof} side={THREE.DoubleSide} roughness={0.8} />
+      </mesh>
+      {/* Mástil y bandera */}
+      <mesh {...s} position={[0, 7.9, 0]}>
+        <cylinderGeometry args={[0.07, 0.07, 1.8, 6]} />
+        <meshStandardMaterial color="#d9c48a" metalness={0.6} roughness={0.4} />
+      </mesh>
+      <mesh position={[0.45, 8.5, 0]}>
+        <planeGeometry args={[0.9, 0.5]} />
+        <meshStandardMaterial color="#e9c46a" side={THREE.DoubleSide} />
+      </mesh>
+      {/* Entrada */}
+      <mesh position={[0, 1.2, 4.22]}>
+        <planeGeometry args={[1.8, 2.4]} />
+        <meshStandardMaterial color="#2a0f0c" emissive="#ff9a4a" emissiveIntensity={0.6} />
+      </mesh>
+      {/* Guirnalda de luces */}
+      {Array.from({ length: 24 }).map((_, i) => {
+        const a = (i / 24) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 4.3, 3.25, Math.sin(a) * 4.3]}>
+            <sphereGeometry args={[0.11, 8, 6]} />
+            <meshStandardMaterial color="#fff2c4" emissive="#ffcf6a" emissiveIntensity={3} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+/* ---------- Jaula con perro ---------- */
+
+function DogCage() {
+  const s = { castShadow: true, receiveShadow: true };
+  const W = 5;
+  const D = 4;
+  const H = 3.2;
+  const bars: [number, number][] = [];
+  for (let x = -W / 2; x <= W / 2 + 0.01; x += 0.42) {
+    bars.push([x, -D / 2], [x, D / 2]);
+  }
+  for (let z = -D / 2 + 0.42; z < D / 2 - 0.01; z += 0.42) {
+    bars.push([-W / 2, z], [W / 2, z]);
+  }
+  return (
+    <group>
+      <mesh {...s} position={[0, 0.2, 0]}>
+        <boxGeometry args={[W + 0.6, 0.4, D + 0.6]} />
+        <meshStandardMaterial color="#6d6862" roughness={0.95} />
+      </mesh>
+      {bars.map(([x, z], i) => (
+        <mesh key={i} {...s} position={[x, 0.4 + H / 2, z]}>
+          <cylinderGeometry args={[0.05, 0.05, H, 6]} />
+          <meshStandardMaterial color="#3a3a3e" metalness={0.7} roughness={0.35} />
+        </mesh>
+      ))}
+      {/* Marco y techo */}
+      <mesh {...s} position={[0, 0.4 + H, 0]}>
+        <boxGeometry args={[W + 0.3, 0.18, D + 0.3]} />
+        <meshStandardMaterial color="#2e2e32" metalness={0.6} roughness={0.4} />
+      </mesh>
+      <mesh {...s} position={[0, 0.65 + H, 0]}>
+        <boxGeometry args={[W + 0.9, 0.25, D + 0.9]} />
+        <meshStandardMaterial color="#5a3a26" roughness={0.9} />
+      </mesh>
+      <Dog />
+      {/* Plato */}
+      <mesh {...s} position={[1.4, 0.5, 0.9]}>
+        <cylinderGeometry args={[0.35, 0.28, 0.2, 16]} />
+        <meshStandardMaterial color="#b3261e" />
+      </mesh>
+    </group>
+  );
+}
+
+function Dog() {
+  const ref = useRef<THREE.Group>(null);
+  const tail = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (tail.current) tail.current.rotation.y = Math.sin(clock.elapsedTime * 9) * 0.6;
+    if (ref.current) ref.current.position.y = 0.4 + Math.abs(Math.sin(clock.elapsedTime * 1.6)) * 0.05;
+  });
+  const fur = <meshStandardMaterial color="#9a6a3a" roughness={0.9} />;
+  const dark = <meshStandardMaterial color="#3b2616" roughness={0.9} />;
+  const s = { castShadow: true, receiveShadow: true };
+  return (
+    <group ref={ref} position={[-0.4, 0.4, 0]} rotation-y={0.5} scale={1.15}>
+      {/* Cuerpo */}
+      <mesh {...s} position={[0, 0.85, 0]} rotation-z={Math.PI / 2}>
+        <capsuleGeometry args={[0.38, 1.1, 6, 12]} />
+        {fur}
+      </mesh>
+      {/* Patas */}
+      {[
+        [0.55, 0.22],
+        [0.55, -0.22],
+        [-0.5, 0.22],
+        [-0.5, -0.22],
+      ].map(([x, z], i) => (
+        <mesh key={i} {...s} position={[x, 0.35, z]}>
+          <cylinderGeometry args={[0.1, 0.09, 0.7, 8]} />
+          {fur}
+        </mesh>
+      ))}
+      {/* Cabeza */}
+      <group position={[0.95, 1.35, 0]}>
+        <mesh {...s}>
+          <sphereGeometry args={[0.36, 16, 12]} />
+          {fur}
+        </mesh>
+        <mesh {...s} position={[0.34, -0.08, 0]}>
+          <boxGeometry args={[0.36, 0.24, 0.26]} />
+          {fur}
+        </mesh>
+        <mesh position={[0.53, -0.02, 0]}>
+          <sphereGeometry args={[0.07, 8, 6]} />
+          {dark}
+        </mesh>
+        {[0.17, -0.17].map((z) => (
+          <mesh key={z} {...s} position={[-0.05, 0.27, z]} rotation-x={z > 0 ? 0.35 : -0.35}>
+            <coneGeometry args={[0.12, 0.34, 8]} />
+            {dark}
+          </mesh>
+        ))}
+        {[0.13, -0.13].map((z) => (
+          <mesh key={z} position={[0.27, 0.1, z]}>
+            <sphereGeometry args={[0.045, 8, 6]} />
+            <meshStandardMaterial color="#111" />
+          </mesh>
+        ))}
+      </group>
+      {/* Cola */}
+      <mesh ref={tail} {...s} position={[-0.85, 1.05, 0]} rotation-z={-0.9}>
+        <cylinderGeometry args={[0.05, 0.08, 0.6, 6]} />
+        {fur}
+      </mesh>
+    </group>
+  );
+}
+
+/* ---------- Biblioteca ---------- */
+
+function Library() {
+  const s = { castShadow: true, receiveShadow: true };
+  const plaque = useMemo(() => textTexture("BIBLIOTECA", { bg: "#d8cdb8", fg: "#4a3a28", font: "bold 64px Georgia" }), []);
+  return (
+    <group>
+      {/* Escalinata */}
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} {...s} position={[0, 0.15 + i * 0.3, 2.9 - i * 0.35]}>
+          <boxGeometry args={[4 - i * 0.3, 0.3, 1.2]} />
+          <meshStandardMaterial color="#c9bfae" />
+        </mesh>
+      ))}
+      {/* Cuerpo principal */}
+      <mesh {...s} position={[0, 2.6, 0]}>
+        <boxGeometry args={[8.5, 5.2, 4.6]} />
+        <meshStandardMaterial color="#b98f6a" roughness={0.9} />
+      </mesh>
+      <mesh {...s} position={[0, 5.35, 0]}>
+        <boxGeometry args={[9, 0.35, 5.1]} />
+        <meshStandardMaterial color="#e5dccb" />
+      </mesh>
+      {/* Cúpula central */}
+      <mesh {...s} position={[0, 5.5, 0]}>
+        <cylinderGeometry args={[1.5, 1.5, 0.9, 24]} />
+        <meshStandardMaterial color="#e5dccb" />
+      </mesh>
+      <mesh {...s} position={[0, 5.95, 0]}>
+        <sphereGeometry args={[1.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial color="#4f6f6a" metalness={0.4} roughness={0.5} />
+      </mesh>
+      {/* Pórtico */}
+      {[-1.5, -0.5, 0.5, 1.5].map((x) => (
+        <mesh key={x} {...s} position={[x, 2.4, 2.55]}>
+          <cylinderGeometry args={[0.18, 0.2, 3.6, 12]} />
+          <meshStandardMaterial color="#efe7d6" />
+        </mesh>
+      ))}
+      <mesh {...s} position={[0, 4.35, 2.55]}>
+        <boxGeometry args={[4, 0.5, 0.6]} />
+        <meshStandardMaterial map={plaque} />
+      </mesh>
+      {/* Ventanales en dos pisos */}
+      {[-3.4, -2.6, 2.6, 3.4].map((x) =>
+        [1.6, 3.7].map((y) => <Win key={`${x}${y}`} position={[x, y, 2.31]} size={[0.5, 1.2]} />),
+      )}
+      <Win position={[0, 1.5, 2.31]} size={[1.2, 2]} />
+    </group>
+  );
+}
+
+/* ---------- Cine ---------- */
+
+function Cinema() {
+  const s = { castShadow: true, receiveShadow: true };
+  const { sign, marquee } = useMemo(
+    () => ({
+      sign: textTexture("CINE", { w: 128, h: 512, bg: "#2a0d10", fg: "#ffe9b0", font: "bold 100px Georgia", vertical: true }),
+      marquee: textTexture("ESTRENO ★ ESTA NOCHE", { w: 1024, h: 128, bg: "#fff6dc", fg: "#7a1d20", font: "bold 70px Georgia" }),
+    }),
+    [],
+  );
+  const bulbs: [number, number, number][] = [];
+  for (let i = 0; i <= 14; i++) bulbs.push([-3.5 + i * 0.5, 3.05, 3.65]);
+  for (let i = 1; i < 4; i++) bulbs.push([-3.5, 3.05, 3.65 - i * 0.5], [3.5, 3.05, 3.65 - i * 0.5]);
+  return (
+    <group>
+      {/* Sala */}
+      <mesh {...s} position={[0, 2.8, -1]}>
+        <boxGeometry args={[7, 5.6, 6]} />
+        <meshStandardMaterial color="#5a1f22" roughness={0.85} />
+      </mesh>
+      {/* Fachada art déco escalonada */}
+      <mesh {...s} position={[0, 3.4, 2.15]}>
+        <boxGeometry args={[7.6, 6.8, 0.7]} />
+        <meshStandardMaterial color="#e8dcc4" roughness={0.7} />
+      </mesh>
+      <mesh {...s} position={[0, 7.2, 2.15]}>
+        <boxGeometry args={[4.6, 0.8, 0.7]} />
+        <meshStandardMaterial color="#e8dcc4" />
+      </mesh>
+      <mesh {...s} position={[0, 7.9, 2.15]}>
+        <boxGeometry args={[2.2, 0.6, 0.7]} />
+        <meshStandardMaterial color="#d6c6a6" />
+      </mesh>
+      {/* Cartel vertical */}
+      <mesh {...s} position={[2.9, 6.3, 2.9]}>
+        <boxGeometry args={[0.9, 4.2, 0.5]} />
+        <meshStandardMaterial color="#2a0d10" />
+      </mesh>
+      {[1, -1].map((side) => (
+        <mesh key={side} position={[2.9 + side * 0.46, 6.3, 2.9]} rotation-y={(side * Math.PI) / 2}>
+          <planeGeometry args={[0.5, 4]} />
+          <meshStandardMaterial map={sign} emissive="#ffffff" emissiveMap={sign} emissiveIntensity={1.6} />
+        </mesh>
+      ))}
+      <mesh position={[2.9, 6.3, 3.16]}>
+        <planeGeometry args={[0.8, 4]} />
+        <meshStandardMaterial map={sign} emissive="#ffffff" emissiveMap={sign} emissiveIntensity={1.6} />
+      </mesh>
+      {/* Marquesina con luces */}
+      <mesh {...s} position={[0, 3.3, 3.1]}>
+        <boxGeometry args={[7.2, 0.35, 1.8]} />
+        <meshStandardMaterial color="#2a1a14" />
+      </mesh>
+      <mesh position={[0, 3.75, 4.01]}>
+        <planeGeometry args={[6.4, 0.7]} />
+        <meshStandardMaterial map={marquee} emissive="#ffffff" emissiveMap={marquee} emissiveIntensity={1.3} />
+      </mesh>
+      <mesh {...s} position={[0, 3.75, 3.98]}>
+        <boxGeometry args={[6.6, 0.85, 0.05]} />
+        <meshStandardMaterial color="#1b0f0a" />
+      </mesh>
+      {bulbs.map((b, i) => (
+        <mesh key={i} position={b}>
+          <sphereGeometry args={[0.09, 8, 6]} />
+          <meshStandardMaterial color="#fff2c4" emissive="#ffcf6a" emissiveIntensity={3.2} />
+        </mesh>
+      ))}
+      {/* Afiches y puertas */}
+      {[-2.6, 2.6].map((x, i) => (
+        <mesh key={x} position={[x, 1.6, 2.51]}>
+          <planeGeometry args={[1.1, 1.7]} />
+          <meshStandardMaterial color={i ? "#2c5d8a" : "#8a2c4f"} emissive={i ? "#2c5d8a" : "#8a2c4f"} emissiveIntensity={0.9} />
+        </mesh>
+      ))}
+      <Win position={[0, 1.4, 2.51]} size={[2.6, 2.2]} />
+      {/* Boletería */}
+      <mesh {...s} position={[-1.9, 0.8, 3.3]}>
+        <boxGeometry args={[0.9, 1.6, 0.9]} />
+        <meshStandardMaterial color="#e8dcc4" />
+      </mesh>
+      <Win position={[-1.9, 1, 3.76]} size={[0.6, 0.5]} />
+    </group>
+  );
+}
+
+/* ---------- Fuente (centro de la plaza) ---------- */
+
+function Fountain() {
+  const y0 = padHeight(FOUNTAIN);
+  const drops = useRef<THREE.InstancedMesh>(null);
+  const N = 90;
+  const seeds = useMemo(() => Array.from({ length: N }, (_, i) => ({ a: rand(i, 31) * Math.PI * 2, v: 0.8 + rand(i, 32) * 0.4, o: rand(i, 33) })), []);
+  const m = useMemo(() => new THREE.Matrix4(), []);
+  useFrame(({ clock }) => {
+    const mesh = drops.current;
+    if (!mesh) return;
+    seeds.forEach((d, i) => {
+      const t = (clock.elapsedTime * 0.55 + d.o) % 1;
+      const r = t * 1.9 * d.v;
+      const y = 3.6 + t * 2.4 * d.v - t * t * 4.6;
+      m.makeTranslation(Math.cos(d.a) * r, y, Math.sin(d.a) * r);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  const s = { castShadow: true, receiveShadow: true };
+  const stone = <meshStandardMaterial color="#cfc4b0" roughness={0.85} />;
+  return (
+    <group position={[FOUNTAIN.x, y0, FOUNTAIN.z]}>
+      {/* Pileta */}
+      <mesh {...s} position={[0, 0.45, 0]}>
+        <cylinderGeometry args={[4.4, 4.6, 0.9, 40, 1, true]} />
+        {stone}
+      </mesh>
+      <mesh {...s} position={[0, 0.9, 0]} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[3.9, 4.45, 40]} />
+        {stone}
+      </mesh>
+      <mesh position={[0, 0.7, 0]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[3.95, 40]} />
+        <meshStandardMaterial color="#3f8fa6" emissive="#1d6b82" emissiveIntensity={0.6} roughness={0.1} metalness={0.2} />
+      </mesh>
+      {/* Columna y platos */}
+      <mesh {...s} position={[0, 1.6, 0]}>
+        <cylinderGeometry args={[0.35, 0.5, 2, 16]} />
+        {stone}
+      </mesh>
+      <mesh {...s} position={[0, 2.5, 0]}>
+        <cylinderGeometry args={[1.7, 0.6, 0.45, 28]} />
+        {stone}
+      </mesh>
+      <mesh {...s} position={[0, 3.1, 0]}>
+        <cylinderGeometry args={[0.22, 0.3, 1, 12]} />
+        {stone}
+      </mesh>
+      <mesh {...s} position={[0, 3.55, 0]}>
+        <cylinderGeometry args={[0.8, 0.3, 0.3, 20]} />
+        {stone}
+      </mesh>
+      {/* Agua */}
+      <instancedMesh ref={drops} args={[undefined, undefined, N]}>
+        <sphereGeometry args={[0.07, 6, 4]} />
+        <meshStandardMaterial color="#d9f2ff" emissive="#9fd8f0" emissiveIntensity={0.8} transparent opacity={0.85} />
+      </instancedMesh>
+      <pointLight position={[0, 1.5, 0]} color="#8fd6ff" intensity={25} distance={12} />
+    </group>
+  );
 }
 
 /** Techo a dos aguas: un prisma triangular a lo largo de X. */
@@ -760,6 +1096,7 @@ export default function Island3D({
       <Ocean />
       <Terrain />
       <Forest />
+      <Fountain />
       {results.map((r, i) => {
         const p = placeAt(i);
         const y = padHeight(p);
@@ -779,8 +1116,9 @@ export default function Island3D({
             <Building kind={p.kind} />
             {isDone ? <Beam /> : <Pulse />}
             <pointLight position={[0, 4, 4]} color="#ffb766" intensity={isDone ? 40 : 18} distance={16} />
+            {isDone && (
             <Html
-              position={[0, p.kind === "mirador" ? 15.5 : 9, 0]}
+              position={[0, p.kind === "mirador" ? 15.5 : p.kind === "cine" ? 12 : 10, 0]}
               center
               distanceFactor={36}
               zIndexRange={[20, 0]}
@@ -792,15 +1130,13 @@ export default function Island3D({
                   e.stopPropagation();
                   onPick(i);
                 }}
-                className={`relative flex cursor-pointer flex-col items-center rounded-2xl border-2 px-5 py-2 text-center whitespace-nowrap shadow-[0_10px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm ${
-                  isDone ? "border-[#e9c46a] bg-[#1b140a]/85" : "border-[#f3dcae]/50 bg-[#120d08]/70"
-                }`}
+                className="relative flex cursor-pointer flex-col items-center rounded-2xl border-2 border-[#e9c46a] bg-[#1b140a]/85 px-5 py-2 text-center whitespace-nowrap shadow-[0_10px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm"
               >
                 <span className="text-[15px] font-semibold tracking-[0.18em] text-[#f3dcae]/80 uppercase">{slot.place}</span>
-                <span className={`font-display text-[30px] leading-tight italic ${isDone ? "text-gold" : "text-ivory"}`}>
+                <span className="font-display text-[30px] leading-tight text-gold italic">
                   {r.award.emoji} {r.award.title}
                 </span>
-                {isDone && r.winners.length > 0 && (
+                {r.winners.length > 0 && (
                   <span className="mt-1 flex items-center gap-2 text-[20px] font-semibold text-gold-light">
                     {r.winners.slice(0, 2).map((w) => (
                       <span key={w.id} className="h-9 w-9 overflow-hidden rounded-full shadow-[0_0_0_2px_#e9c46a]">
@@ -812,6 +1148,7 @@ export default function Island3D({
                 )}
               </button>
             </Html>
+            )}
           </group>
         );
       })}
