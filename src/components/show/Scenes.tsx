@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import type { AwardResult } from "@/lib/results";
@@ -50,20 +50,43 @@ function GoldRule({ delay = 0, width = "30vw" }: { delay?: number; width?: strin
   );
 }
 
-/** Texto que entra letra por letra desde abajo. */
-function SplitReveal({ text, className, delay = 0, stagger = 0.035 }: { text: string; className?: string; delay?: number; stagger?: number }) {
+/** Los mismos dorados que .text-gold, de punta a punta del texto. */
+const GOLD_STOPS: [number, [number, number, number]][] = [
+  [0, [201, 152, 64]],
+  [0.25, [244, 217, 140]],
+  [0.45, [255, 244, 207]],
+  [0.7, [233, 196, 106]],
+  [1, [201, 152, 64]],
+];
+
+function goldAt(t: number): string {
+  const i = Math.max(1, GOLD_STOPS.findIndex(([p]) => p >= t));
+  const [p0, a] = GOLD_STOPS[i - 1];
+  const [p1, b] = GOLD_STOPS[i];
+  const k = (t - p0) / (p1 - p0);
+  return `rgb(${a.map((c, j) => Math.round(c + (b[j] - c) * k)).join(",")})`;
+}
+
+/**
+ * Texto dorado que entra letra por letra desde abajo. Cada letra lleva su color en vez de
+ * usar .text-gold: background-clip con letras animadas adentro queda invisible en algunos navegadores.
+ */
+function SplitReveal({ text, delay = 0, stagger = 0.035 }: { text: string; delay?: number; stagger?: number }) {
   const words = text.split(" ");
+  const last = Math.max(1, Array.from(text.replaceAll(" ", "")).length - 1);
   let i = 0;
   return (
-    <span className={className} aria-label={text}>
+    <span aria-label={text}>
       {words.map((w, wi) => (
         <span key={wi} className="inline-block overflow-hidden pb-[0.12em] align-bottom whitespace-nowrap">
           {Array.from(w).map((ch) => {
+            const color = goldAt(Math.min(1, i / last));
             const d = delay + i++ * stagger;
             return (
               <motion.span
                 key={d}
                 className="inline-block"
+                style={{ color }}
                 initial={{ y: "110%" }}
                 animate={{ y: "0%" }}
                 transition={{ delay: d, type: "spring", stiffness: 140, damping: 16 }}
@@ -115,7 +138,7 @@ export function IntroScene({ result, index, total }: { result: AwardResult; inde
         {award.emoji ?? "🏆"}
       </motion.div>
       <h1 className="max-w-[88vw] font-display text-[clamp(3rem,12vh,20rem)] leading-[0.95] font-medium text-balance italic">
-        <SplitReveal text={award.title} className="text-gold text-gold-shine" delay={0.9} />
+        <SplitReveal text={award.title} delay={0.9} />
       </h1>
       <GoldRule delay={1.6} />
     </SceneWrap>
@@ -403,9 +426,44 @@ export function RevealScene({ result }: { result: AwardResult }) {
       </motion.div>
       <WinnerPhoto candidate={w} size="46vh" />
       <h1 className="mt-[5vh] font-display text-[clamp(4rem,16vh,28rem)] leading-[0.9] font-semibold italic">
-        <SplitReveal text={w.name} className="text-gold text-gold-shine" delay={0.7} stagger={0.06} />
+        <SplitReveal text={w.name} delay={0.7} stagger={0.06} />
       </h1>
     </SceneWrap>
+  );
+}
+
+/** Agranda el texto todo lo posible sin que se salga de la caja. */
+function FitText({ children, max = 12 }: { children: ReactNode; /** Tamaño máximo, en vh. */ max?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const b = box.current;
+    const t = inner.current;
+    if (!b || !t) return;
+    const fit = () => {
+      let lo = 1;
+      let hi = max;
+      for (let k = 0; k < 9; k++) {
+        const mid = (lo + hi) / 2;
+        t.style.fontSize = `${mid}vh`;
+        if (t.offsetHeight <= b.clientHeight && t.scrollWidth <= b.clientWidth) lo = mid;
+        else hi = mid;
+      }
+      t.style.fontSize = `${lo}vh`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    // La tipografía puede terminar de cargar después.
+    document.fonts?.ready.then(fit).catch(() => {});
+    return () => ro.disconnect();
+  }, [children, max]);
+  return (
+    <div ref={box} className="flex min-h-0 w-full flex-1 items-center justify-center">
+      <div ref={inner} className="max-w-full">
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -436,17 +494,19 @@ export function DescriptionScene({ result }: { result: AwardResult }) {
         {award.emoji ?? "🏆"} {award.title}
       </Kicker>
       <GoldRule delay={0.3} width="20vw" />
+      <FitText>
       <motion.p
-        className="max-w-[80vw] font-display text-[clamp(2rem,8vh,13rem)] leading-[1.08] text-balance italic text-ivory"
+        className="font-display leading-[1.15] text-pretty italic text-ivory"
         initial={{ opacity: 0, y: "3vh", filter: "blur(1vh)" }}
         animate={{ opacity: 1, y: 0, filter: "blur(0vh)" }}
         transition={{ delay: 0.4, duration: 1.1, ease: [0.2, 0.8, 0.2, 1] }}
       >
-        <span className="text-gold">“</span>
+        <span className="text-[#e9c46a]">“</span>
         {text}
-        <span className="text-gold">”</span>
+        <span className="text-[#e9c46a]">”</span>
       </motion.p>
-      <div className="mt-[5vh] flex h-[6vh] items-center gap-[0.6vw]" aria-hidden>
+      </FitText>
+      <div className="mt-[2vh] flex shrink-0 h-[6vh] items-center gap-[0.6vw]" aria-hidden>
         {Array.from({ length: 9 }).map((_, k) => (
           <motion.span
             key={k}
@@ -481,7 +541,7 @@ export function FinalScene({ results }: { results: AwardResult[] }) {
     <SceneWrap className="justify-start">
       <Kicker>Edición 2026</Kicker>
       <h1 className="mt-[1vh] font-display text-[clamp(3rem,11vh,18rem)] leading-none italic">
-        <SplitReveal text="Los ganadores" className="text-gold text-gold-shine" delay={0.3} />
+        <SplitReveal text="Los ganadores" delay={0.3} />
       </h1>
       <GoldRule delay={0.8} width="40vw" />
       <div

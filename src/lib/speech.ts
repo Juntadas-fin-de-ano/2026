@@ -8,6 +8,8 @@
 const PREFERRED = ["es-AR", "es-419", "es-US", "es-MX", "es-ES"];
 
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
+// Referencia viva: si el navegador descarta la frase en curso, nunca avisa que terminó.
+const live: { utterance: SpeechSynthesisUtterance | null } = { utterance: null };
 
 function pickVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
@@ -28,6 +30,17 @@ export function speechSupported(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
+/**
+ * Corta el texto en oraciones (y las muy largas, en comas): Chrome deja de hablar
+ * a los ~15 segundos si se le pasa todo junto.
+ */
+function chunks(text: string): string[] {
+  return (text.match(/[^.!?…]+[.!?…]*["”»)]*\s*/g) ?? [text])
+    .flatMap((s) => (s.length > 200 ? (s.match(/[^,;:]+[,;:]*\s*/g) ?? [s]) : [s]))
+    .map((s) => s.trim())
+    .filter((s) => /[\p{L}\p{N}]/u.test(s));
+}
+
 /** Lee el texto en voz alta. Devuelve una función para cortarlo. */
 export function speak(text: string, onEnd?: () => void): () => void {
   if (!speechSupported() || !text.trim()) {
@@ -40,19 +53,29 @@ export function speak(text: string, onEnd?: () => void): () => void {
   const go = () => {
     if (cancelled) return;
     if (cachedVoice === undefined || cachedVoice === null) cachedVoice = pickVoice();
-    const u = new SpeechSynthesisUtterance(text);
-    if (cachedVoice) {
-      u.voice = cachedVoice;
-      u.lang = cachedVoice.lang;
-    } else {
-      u.lang = "es-AR";
-    }
-    u.rate = 1.2;
-    u.pitch = 1;
-    u.onend = () => !cancelled && onEnd?.();
-    u.onerror = () => !cancelled && onEnd?.();
+    const parts = chunks(text);
+    const say = (i: number) => {
+      if (cancelled) return;
+      if (i >= parts.length) {
+        onEnd?.();
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(parts[i]);
+      if (cachedVoice) {
+        u.voice = cachedVoice;
+        u.lang = cachedVoice.lang;
+      } else {
+        u.lang = "es-AR";
+      }
+      u.rate = 1.2;
+      u.pitch = 1;
+      u.onend = () => say(i + 1);
+      u.onerror = () => say(i + 1);
+      live.utterance = u;
+      synth.speak(u);
+    };
     synth.cancel();
-    synth.speak(u);
+    say(0);
   };
 
   // En Chrome las voces cargan de forma asíncrona la primera vez.
@@ -72,6 +95,7 @@ export function speak(text: string, onEnd?: () => void): () => void {
 
   return () => {
     cancelled = true;
+    live.utterance = null;
     synth.cancel();
   };
 }
