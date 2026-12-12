@@ -17,6 +17,8 @@ export interface AwardResult {
   /** Uno o más (empate). Vacío si nadie votó. */
   winners: Candidate[];
   isTie: boolean;
+  /** Empataron en la segunda vuelta y lo definieron los votos de la primera. */
+  wonByFirstRound: boolean;
   /** Contenidos a mostrar en "¿Por qué ganó?" (siempre de la primera vuelta). */
   reasons: Vote[];
 }
@@ -68,7 +70,15 @@ export function computeAwardResult(
   const total = round === 2 ? awardRunoff.length : awardVotes.length;
 
   const max = tally[0]?.count ?? 0;
-  const winners = max > 0 ? tally.filter((t) => t.count === max).map((t) => t.candidate) : [];
+  let winners = max > 0 ? tally.filter((t) => t.count === max).map((t) => t.candidate) : [];
+  // Empate en segunda vuelta: gana el más votado en la primera. Si ahí también empataron, quedan empatados.
+  let wonByFirstRound = false;
+  if (round === 2 && winners.length > 1) {
+    const first = new Map(firstRoundTally.map((t) => [t.candidate.id, t.count]));
+    const best = Math.max(...winners.map((w) => first.get(w.id) ?? 0));
+    winners = winners.filter((w) => (first.get(w.id) ?? 0) === best);
+    wonByFirstRound = winners.length === 1;
+  }
   const winnerIds = new Set(winners.map((w) => w.id));
 
   const withContent = awardVotes.filter((v) => winnerIds.has(v.candidate_id) && hasContent(v));
@@ -91,6 +101,7 @@ export function computeAwardResult(
     firstRoundTally,
     winners,
     isTie: winners.length > 1,
+    wonByFirstRound,
     reasons,
   };
 }

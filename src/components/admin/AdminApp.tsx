@@ -316,6 +316,7 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
           ? ` · segunda vuelta: ${runoff.length} votos`
           : result.isTie && " · ¡empate!"}
         {result.round === 2 && result.isTie && " · ¡sigue empatado!"}
+        {result.wonByFirstRound && ` · empate: gana ${result.winners[0].name} por la primera vuelta`}
       </p>
       {result.round === 2 && (
         <div className="mb-4 space-y-1.5 rounded-2xl bg-gold/10 p-3">

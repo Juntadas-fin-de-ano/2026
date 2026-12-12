@@ -176,7 +176,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
           >
             <div className="mb-2 text-xs tracking-[0.25em] text-red-200/80 uppercase">
               Solo para vos · {r.isTie ? "Empate" : "Gana"}
-              {r.round === 2 && " · en segunda vuelta"}
+              {r.round === 2 && (r.wonByFirstRound ? " · empate, definió la primera vuelta" : " · en segunda vuelta")}
             </div>
             {r.winners.length === 0 ? (
               <div className="text-muted">Nadie votó este premio.</div>
