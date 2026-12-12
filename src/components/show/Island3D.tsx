@@ -612,8 +612,8 @@ function Beam() {
     if (ref.current) (ref.current.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(clock.elapsedTime * 2) * 0.05;
   });
   return (
-    <mesh ref={ref} position={[0, 16, 0]}>
-      <cylinderGeometry args={[1.2, 2.6, 32, 24, 1, true]} />
+    <mesh ref={ref} position={[0, 11, 0]}>
+      <cylinderGeometry args={[1.2, 2.6, 22, 24, 1, true]} />
       <meshBasicMaterial color="#ffd27a" transparent opacity={0.18} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
     </mesh>
   );
