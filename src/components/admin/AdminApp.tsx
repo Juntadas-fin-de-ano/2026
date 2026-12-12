@@ -7,17 +7,19 @@ import { adminCall } from "@/lib/adminApi";
 import { computeAwardResult, pickFinalists } from "@/lib/results";
 import { compressImage, uploadToR2 } from "@/lib/upload";
 import { linkKind, prettyHost, youtubeId } from "@/lib/media";
-import { STEP_LABELS, stepName } from "@/lib/showFlow";
+import { RECAP, STEP_LABELS, stepName } from "@/lib/showFlow";
+import { RecapTab } from "./RecapTab";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 
-type Tab = "votantes" | "votos" | "candidatos" | "premios" | "gala";
+type Tab = "votantes" | "votos" | "candidatos" | "premios" | "rewind" | "gala";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "votantes", label: "Votantes" },
   { id: "votos", label: "Votos" },
   { id: "candidatos", label: "Candidatos" },
   { id: "premios", label: "Premios" },
+  { id: "rewind", label: "Rewind" },
   { id: "gala", label: "Gala" },
 ];
 
@@ -116,6 +118,7 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
           <CandidatesTab candidates={data.candidates} act={act} adminKey={adminKey} busy={busy} />
         )}
         {tab === "premios" && <AwardsTab awards={data.awards} act={act} busy={busy} />}
+        {tab === "rewind" && <RecapTab photos={data.recapPhotos} act={act} reload={reload} adminKey={adminKey} busy={busy} />}
         {tab === "gala" && <GalaTab data={data} act={act} adminKey={adminKey} />}
       </main>
     </div>
@@ -820,7 +823,9 @@ function GalaTab({ data, act, adminKey }: { data: AllData; act: Act; adminKey: s
       <div className="gold-border rounded-3xl p-4">
         <h2 className="mb-1 font-display text-2xl italic text-gold">Estado de la gala</h2>
         <p className="text-ivory/80">
-          {ai < 0 ? (
+          {ai === RECAP ? (
+            "⏪ En el rewind del año"
+          ) : ai < 0 ? (
             "🗺️ En el mapa de la isla"
           ) : award ? (
             <>

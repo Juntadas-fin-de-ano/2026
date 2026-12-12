@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AllData } from "./types";
 import { fetchAllAdmin, subscribeSettings } from "./data";
 import { adminCall } from "./adminApi";
+import { buildRecap } from "./recap";
 import { MAP, REVEAL_STEP, clampPos, type ShowPos } from "./showFlow";
 
 /**
@@ -16,10 +17,13 @@ export function useShowState(adminKey: string) {
   const [pos, setPos] = useState<ShowPos>({ award: MAP, step: 0 });
   const lastLocal = useRef<{ pos: ShowPos; t: number } | null>(null);
   const awardsCount = data?.awards.length ?? 0;
+  const photos = data?.recapPhotos;
+  const recap = useMemo(() => buildRecap(photos ?? []), [photos]);
+  const recapCount = recap.length;
 
   const apply = useCallback((d: AllData) => {
     setData(d);
-    setPos(clampPos({ award: d.settings.show_award_index, step: d.settings.show_step }, d.awards.length));
+    setPos(clampPos({ award: d.settings.show_award_index, step: d.settings.show_step }, d.awards.length, buildRecap(d.recapPhotos).length));
     setError(null);
   }, []);
   const fail = useCallback(
@@ -42,10 +46,10 @@ export function useShowState(adminKey: string) {
       if (mine && Date.now() - mine.t < 1500 && (mine.pos.award !== incoming.award || mine.pos.step !== incoming.step)) {
         return;
       }
-      setPos(clampPos(incoming, awardsCount));
+      setPos(clampPos(incoming, awardsCount, recapCount));
       setData((d) => (d ? { ...d, settings: { ...d.settings, ...s } } : d));
     });
-  }, [awardsCount]);
+  }, [awardsCount, recapCount]);
 
   const done = data?.settings.show_done;
   const awards = data?.awards;
@@ -53,7 +57,7 @@ export function useShowState(adminKey: string) {
   /** Mueve la gala. Con resetDone, vacía la lista de premios entregados (reiniciar gala). */
   const go = useCallback(
     (p: ShowPos, opts: { resetDone?: boolean } = {}) => {
-      const next = clampPos(p, awardsCount);
+      const next = clampPos(p, awardsCount, recapCount);
       lastLocal.current = { pos: next, t: Date.now() };
       setPos(next);
 
@@ -71,8 +75,8 @@ export function useShowState(adminKey: string) {
         console.error("No se pudo guardar la posición", e),
       );
     },
-    [adminKey, awardsCount, awards, done],
+    [adminKey, awardsCount, recapCount, awards, done],
   );
 
-  return { data, error, pos, go, reload };
+  return { data, error, recap, pos, go, reload };
 }

@@ -1,0 +1,125 @@
+"use client";
+
+import { useState } from "react";
+import type { RecapPhoto } from "@/lib/types";
+import { MONTHS, photosOf } from "@/lib/recap";
+import { adminCall } from "@/lib/adminApi";
+import { compressImage, uploadToR2 } from "@/lib/upload";
+
+interface Props {
+  photos: RecapPhoto[];
+  act: (body: Record<string, unknown>) => Promise<void>;
+  reload: () => Promise<void>;
+  adminKey: string;
+  busy: boolean;
+}
+
+/** Las fotos del rewind del año, mes por mes. */
+export function RecapTab({ photos, ...rest }: Props) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">
+        Se ven en la gala al tocar la fuente del medio de la isla. Con 3 o 4 por mes queda bien. Los meses sin fotos se
+        saltean.
+      </p>
+      {MONTHS.map((name, i) => (
+        <MonthRow key={name} name={name} month={i + 1} photos={photosOf(photos, i + 1)} {...rest} />
+      ))}
+    </div>
+  );
+}
+
+function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & { name: string; month: number }) {
+  const [status, setStatus] = useState<string | null>(null);
+  const locked = busy || status != null;
+
+  async function onFiles(files: File[]) {
+    if (files.length === 0) return;
+    let order = Math.max(-1, ...photos.map((p) => p.sort_order)) + 1;
+    const failed: string[] = [];
+    for (const [i, file] of files.entries()) {
+      setStatus(`Subiendo ${i + 1} de ${files.length}…`);
+      try {
+        const blob = await compressImage(file);
+        if (/hei[cf]/i.test(blob.type)) throw new Error("es HEIC y este navegador no lo abre; pasala a JPG");
+        const url = await uploadToR2(blob, { purpose: "recap", adminKey });
+        await adminCall(adminKey, { action: "addRecapPhoto", month, url, sort_order: order++ });
+      } catch (e) {
+        failed.push(`${file.name}: ${e instanceof Error ? e.message : "no se pudo subir"}`);
+      }
+    }
+    await reload();
+    setStatus(null);
+    if (failed.length > 0) alert(`No se subieron:\n\n${failed.join("\n")}`);
+  }
+
+  function move(from: number, to: number) {
+    const ids = photos.map((p) => p.id);
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    return act({ action: "orderRecapPhotos", ids });
+  }
+
+  return (
+    <section className="gold-border rounded-3xl p-4">
+      <h2 className="mb-3 flex items-baseline justify-between font-display text-2xl italic text-gold">
+        {name}
+        <span className="font-sans text-sm text-muted not-italic">
+          {photos.length === 0 ? "sin fotos" : photos.length === 1 ? "1 foto" : `${photos.length} fotos`}
+        </span>
+      </h2>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {photos.map((p, i) => (
+          <li key={p.id} className="overflow-hidden rounded-2xl border border-gold/15 bg-ink/60">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.url} alt={`${name}, foto ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full object-contain" />
+            <div className="flex">
+              <button
+                aria-label="Mover antes"
+                disabled={locked || i === 0}
+                onClick={() => move(i, i - 1)}
+                className="min-h-11 flex-1 disabled:opacity-25"
+              >
+                ←
+              </button>
+              <button
+                aria-label="Borrar foto"
+                disabled={locked}
+                onClick={() => confirm(`¿Sacar esta foto de ${name}?`) && act({ action: "deleteRecapPhoto", id: p.id })}
+                className="min-h-11 flex-1 text-red-300 disabled:opacity-25"
+              >
+                ✕
+              </button>
+              <button
+                aria-label="Mover después"
+                disabled={locked || i === photos.length - 1}
+                onClick={() => move(i, i + 1)}
+                className="min-h-11 flex-1 disabled:opacity-25"
+              >
+                →
+              </button>
+            </div>
+          </li>
+        ))}
+        <li>
+          <label
+            className={`flex h-full min-h-24 w-full cursor-pointer items-center justify-center rounded-2xl border border-dashed border-gold/40 p-2 text-center text-sm font-semibold text-gold ${locked ? "pointer-events-none opacity-60" : ""}`}
+          >
+            {status ?? "+ Agregar fotos"}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={locked}
+              className="sr-only"
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                void onFiles(files);
+              }}
+            />
+          </label>
+        </li>
+      </ul>
+    </section>
+  );
+}

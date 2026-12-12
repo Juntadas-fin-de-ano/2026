@@ -13,11 +13,14 @@ export const STEP_LABELS: Record<StepName, string> = {
 /** Índice de premio que representa el mapa de la isla. */
 export const MAP = -1;
 
+/** Índice del rewind del año (la fuente del medio). Ahí el paso es el número de foto. */
+export const RECAP = -2;
+
 /** Desde este paso el premio cuenta como entregado (ya se vio el ganador). */
 export const REVEAL_STEP = STEPS.indexOf("reveal");
 
 /**
- * Posición de la gala: award = MAP (mapa), 0..n-1 (un premio, con su paso) o n (final).
+ * Posición de la gala: award = RECAP (rewind), MAP (mapa), 0..n-1 (un premio, con su paso) o n (final).
  */
 export interface ShowPos {
   award: number;
@@ -29,7 +32,11 @@ export function stepName(step: number): StepName {
 }
 
 export function isMap(pos: ShowPos): boolean {
-  return pos.award < 0;
+  return pos.award === MAP;
+}
+
+export function isRecap(pos: ShowPos): boolean {
+  return pos.award === RECAP;
 }
 
 export function isFinal(pos: ShowPos, awardsCount: number): boolean {
@@ -41,7 +48,8 @@ export type SkipFn = (pos: ShowPos) => boolean;
 
 const MAP_POS: ShowPos = { award: MAP, step: 0 };
 
-function rawNext(pos: ShowPos, awardsCount: number): ShowPos {
+function rawNext(pos: ShowPos, awardsCount: number, recapCount: number): ShowPos {
+  if (isRecap(pos)) return pos.step < recapCount - 1 ? { award: RECAP, step: pos.step + 1 } : MAP_POS;
   if (isMap(pos) || isFinal(pos, awardsCount)) return pos;
   if (pos.step < STEPS.length - 1) return { award: pos.award, step: pos.step + 1 };
   return MAP_POS; // terminado el premio, se vuelve a la isla
@@ -54,9 +62,9 @@ function rawPrev(pos: ShowPos, awardsCount: number): ShowPos {
   return MAP_POS;
 }
 
-export function nextPos(pos: ShowPos, awardsCount: number, skip?: SkipFn): ShowPos {
-  let p = rawNext(pos, awardsCount);
-  while (skip && !isMap(p) && !isFinal(p, awardsCount) && skip(p)) p = rawNext(p, awardsCount);
+export function nextPos(pos: ShowPos, awardsCount: number, recapCount: number, skip?: SkipFn): ShowPos {
+  let p = rawNext(pos, awardsCount, recapCount);
+  while (skip && !isMap(p) && !isFinal(p, awardsCount) && skip(p)) p = rawNext(p, awardsCount, recapCount);
   return p;
 }
 
@@ -66,7 +74,8 @@ export function prevPos(pos: ShowPos, awardsCount: number, skip?: SkipFn): ShowP
   return p;
 }
 
-export function clampPos(pos: ShowPos, awardsCount: number): ShowPos {
+export function clampPos(pos: ShowPos, awardsCount: number, recapCount: number): ShowPos {
+  if (isRecap(pos)) return { award: RECAP, step: Math.max(0, Math.min(recapCount - 1, pos.step)) };
   const award = Math.max(MAP, Math.min(awardsCount, Math.floor(pos.award)));
   const step = award < 0 || award >= awardsCount ? 0 : Math.max(0, Math.min(STEPS.length - 1, pos.step));
   return { award, step };
@@ -74,5 +83,5 @@ export function clampPos(pos: ShowPos, awardsCount: number): ShowPos {
 
 /** Saltea el paso "descripción" en los premios que no tienen descripción. */
 export function skipEmptyDescriptions(awards: { description: string | null }[]): SkipFn {
-  return (p) => stepName(p.step) === "description" && !awards[p.award]?.description?.trim();
+  return (p) => p.award >= 0 && stepName(p.step) === "description" && !awards[p.award]?.description?.trim();
 }

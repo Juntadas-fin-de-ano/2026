@@ -6,6 +6,7 @@ import { Canvas, extend, useFrame, useThree, type ThreeElement } from "@react-th
 import { Html, Sky } from "@react-three/drei";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import type { AwardResult } from "@/lib/results";
+import { RECAP } from "@/lib/showFlow";
 import { Avatar } from "@/components/shared/Avatar";
 
 extend({ Water });
@@ -974,9 +975,11 @@ function Pulse() {
 
 /* ================= Cámara ================= */
 
+/** Encuadre de cerca de un premio, o de la fuente si i = RECAP. */
 function closeUp(i: number) {
-  const p = placeAt(i);
+  const p = i === RECAP ? FOUNTAIN : placeAt(i);
   const y = padHeight(p);
+  if (i === RECAP) return { pos: new THREE.Vector3(p.x, y + 6, p.z + 11), look: new THREE.Vector3(p.x, y + 2, p.z) };
   return { pos: new THREE.Vector3(p.x, y + 7.5, p.z + 15), look: new THREE.Vector3(p.x, y + 3, p.z) };
 }
 
@@ -994,7 +997,7 @@ function CameraRig({ from, leavingTo, total }: { from: number | null; leavingTo:
 
   // Entrada: desde el premio del que se viene, o desde lejos.
   useEffect(() => {
-    const start = from != null && from >= 0 && from < total ? closeUp(from) : ESTABLISH;
+    const start = from != null && (from === RECAP || (from >= 0 && from < total)) ? closeUp(from) : ESTABLISH;
     camera.position.copy(start.pos);
     look.current.copy(start.look);
     camera.lookAt(look.current);
@@ -1004,7 +1007,7 @@ function CameraRig({ from, leavingTo, total }: { from: number | null; leavingTo:
       toPos: OVERVIEW.pos.clone(),
       toLook: OVERVIEW.look.clone(),
       t0: -1,
-      dur: from != null && from >= 0 ? 1.8 : 3.2,
+      dur: from != null && from !== -1 ? 1.8 : 3.2,
     };
     // Solo al montar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1014,7 +1017,7 @@ function CameraRig({ from, leavingTo, total }: { from: number | null; leavingTo:
   useEffect(() => {
     if (leavingTo == null) return;
     const target =
-      leavingTo >= 0 && leavingTo < total
+      leavingTo === RECAP || (leavingTo >= 0 && leavingTo < total)
         ? closeUp(leavingTo)
         : { pos: new THREE.Vector3(0, 30, 30), look: new THREE.Vector3(0, 0, -6) };
     anim.current = {
@@ -1059,12 +1062,14 @@ export default function Island3D({
   from,
   leavingTo,
   onPick,
+  onRecap,
 }: {
   results: AwardResult[];
   done: string[];
   from: number | null;
   leavingTo: number | null;
   onPick: (i: number) => void;
+  onRecap: () => void;
 }) {
   // Los carteles van a un contenedor propio y fijo: si drei usa el de por defecto,
   // cambia de destino tras el primer render y el primer cartel queda vacío.
@@ -1100,7 +1105,16 @@ export default function Island3D({
       <Ocean />
       <Terrain />
       <Forest />
-      <Fountain />
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onRecap();
+        }}
+        onPointerOver={() => (document.body.style.cursor = "pointer")}
+        onPointerOut={() => (document.body.style.cursor = "")}
+      >
+        <Fountain />
+      </group>
       {results.map((r, i) => {
         const p = placeAt(i);
         const y = padHeight(p);

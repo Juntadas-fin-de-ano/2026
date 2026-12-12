@@ -6,15 +6,18 @@ import { useShowState } from "@/lib/useShowState";
 import { computeAll } from "@/lib/results";
 import {
   MAP,
+  RECAP,
   STEPS,
   STEP_LABELS,
   isFinal,
   isMap,
+  isRecap,
   nextPos,
   prevPos,
   skipEmptyDescriptions,
   stepName,
 } from "@/lib/showFlow";
+import { MONTHS, type RecapSlide } from "@/lib/recap";
 import { slotFor } from "@/components/show/MapScene";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
@@ -22,7 +25,7 @@ import { ErrorScreen, Loading } from "@/components/shared/Screens";
 const SPOILER_KEY = "premios2026-spoilers";
 
 export function ControlApp({ adminKey }: { adminKey: string }) {
-  const { data, error, pos, go, reload } = useShowState(adminKey);
+  const { data, error, recap, pos, go, reload } = useShowState(adminKey);
   // En el server se muestra "Cargando…", así que leer localStorage acá no rompe la hidratación.
   const [spoilers, setSpoilers] = useState(
     () => typeof window === "undefined" || localStorage.getItem(SPOILER_KEY) !== "off",
@@ -46,13 +49,17 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
   const r = results[pos.award];
   const step = stepName(pos.step);
   const skip = skipEmptyDescriptions(results.map((x) => x.award));
-  const upcoming = nextPos(pos, total, skip);
+  const upcoming = nextPos(pos, total, recap.length, skip);
   const onMap = isMap(pos);
+  const onRecap = isRecap(pos);
+  const slide = onRecap ? recap[pos.step] : undefined;
   const done = data.settings.show_done ?? [];
   const doneCount = results.filter((x) => done.includes(x.award.id)).length;
   const allDone = total > 0 && doneCount === total;
   const upcomingLabel = isMap(upcoming)
     ? "Volver al mapa"
+    : isRecap(upcoming)
+    ? slideLabel(recap[upcoming.step])
     : isFinal(upcoming, total)
     ? "Pantalla final de ganadores"
     : upcoming.award !== pos.award
@@ -125,6 +132,19 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
             </ul>
             <button
               onClick={() => {
+                vibrate();
+                go({ award: RECAP, step: 0 });
+              }}
+              className="mt-2 flex min-h-16 w-full items-center gap-3 rounded-2xl border border-gold/30 bg-smoke/70 px-3 py-2 text-left active:scale-[0.98]"
+            >
+              <span className="text-3xl">⛲</span>
+              <span>
+                <span className="block text-xs text-muted">La Fuente</span>
+                <span className="block font-semibold">⏪ Rewind del año</span>
+              </span>
+            </button>
+            <button
+              onClick={() => {
                 if (!allDone && !confirm("Todavía faltan premios. ¿Ir igual a la pantalla final?")) return;
                 vibrate();
                 go({ award: total, step: 0 });
@@ -137,7 +157,21 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
         ) : (
         <>
         <div className="gold-border rounded-3xl p-4">
-          {final ? (
+          {slide ? (
+            <>
+              <div className="text-xs tracking-[0.25em] text-muted uppercase">
+                Rewind · {pos.step + 1} de {recap.length}
+              </div>
+              <div className="font-display text-3xl italic text-gold">{MONTHS[slide.month - 1]}</div>
+              <div className="text-lg font-semibold">
+                Foto {slide.index + 1} de {slide.count}
+              </div>
+              {slide.url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={slide.url} alt="" className="mt-3 max-h-[26dvh] w-full rounded-xl object-contain" />
+              )}
+            </>
+          ) : final ? (
             <>
               <div className="text-xs tracking-[0.25em] text-muted uppercase">Final</div>
               <div className="font-display text-3xl italic text-gold">Los ganadores 🏆</div>
@@ -236,13 +270,13 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
             }}
             className="min-h-16 rounded-3xl border border-gold/30 bg-smoke/70 text-lg font-semibold active:scale-95 disabled:opacity-40"
           >
-            ⟲ Reiniciar premio
+            {onRecap ? "⟲ Al principio" : "⟲ Reiniciar premio"}
           </button>
           <button
             disabled={final}
             onClick={() => {
               vibrate();
-              go(nextPos(pos, total, skip));
+              go(nextPos(pos, total, recap.length, skip));
             }}
             className="btn-gold col-span-2 min-h-28 rounded-3xl text-3xl font-bold active:scale-[0.98]"
           >
@@ -253,4 +287,8 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
       )}
     </div>
   );
+}
+
+function slideLabel(s?: RecapSlide): string {
+  return s ? `${MONTHS[s.month - 1]}, foto ${s.index + 1} de ${s.count}` : "";
 }

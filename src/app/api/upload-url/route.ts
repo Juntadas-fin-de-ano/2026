@@ -41,11 +41,14 @@ export async function POST(req: Request) {
   if (problem) return Response.json({ error: problem }, { status: 400 });
 
   let key: string;
-  if (body.purpose === "candidate") {
+  if (body.purpose === "candidate" || body.purpose === "recap") {
     if (!isAdminKey(req.headers.get("x-admin-key"))) {
       return Response.json({ error: "Clave de admin inválida." }, { status: 401 });
     }
-    key = `candidates/${randomUUID()}.${extFor(contentType)}`;
+    if (!contentType.startsWith("image/")) {
+      return Response.json({ error: "Acá solo van fotos." }, { status: 400 });
+    }
+    key = `${body.purpose === "recap" ? "recap" : "candidates"}/${randomUUID()}.${extFor(contentType)}`;
   } else {
     // En los votos solo se suben videos (las frases van como texto).
     if (!contentType.startsWith("video/")) {

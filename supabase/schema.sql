@@ -53,7 +53,7 @@ create table if not exists public.settings (
   id                int primary key default 1 check (id = 1),
   voting_open       boolean not null default true,
   runoff_open       boolean not null default false,
-  -- -1 = mapa de la isla; 0..n-1 = premio; n = pantalla final.
+  -- -2 = rewind del año; -1 = mapa de la isla; 0..n-1 = premio; n = pantalla final.
   show_award_index  int not null default -1,
   show_step         int not null default 0,
   -- Premios ya entregados en la gala (en el mapa se ven con el ganador).
@@ -219,6 +219,17 @@ select
   r.candidate_name as votado
 from public.runoff_votes r
 order by r.created_at, r.voter_name;
+
+-- ---------- Rewind del año (la fuente de la isla) ----------
+create table if not exists public.recap_photos (
+  id          uuid primary key default gen_random_uuid(),
+  month       int  not null check (month between 1 and 12),
+  url         text not null,
+  sort_order  int  not null default 0,
+  created_at  timestamptz not null default now()
+);
+-- Sin policies a propósito: solo se lee y escribe por las API routes con ADMIN_KEY.
+alter table public.recap_photos enable row level security;
 
 -- ---------- Realtime en settings ----------
 do $$

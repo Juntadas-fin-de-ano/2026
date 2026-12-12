@@ -24,7 +24,10 @@ type Body =
   | { action: "startRunoff" }
   | { action: "setRunoffOpen"; open: boolean }
   | { action: "cancelRunoff" }
-  | { action: "deleteRunoffVoterVotes"; voterName: string };
+  | { action: "deleteRunoffVoterVotes"; voterName: string }
+  | { action: "addRecapPhoto"; month: number; url: string; sort_order: number }
+  | { action: "orderRecapPhotos"; ids: string[] }
+  | { action: "deleteRecapPhoto"; id: string };
 
 function bad(msg: string, status = 400) {
   return Response.json({ error: msg }, { status });
@@ -53,7 +56,7 @@ export async function POST(req: Request) {
     case "setShow":
       ({ error } = await sb.from("settings").upsert({
         id: 1,
-        show_award_index: Math.max(-1, Math.floor(body.award)),
+        show_award_index: Math.max(-2, Math.floor(body.award)),
         show_step: Math.max(0, Math.floor(body.step)),
         ...(Array.isArray(body.done)
           ? { show_done: body.done.filter((d) => typeof d === "string" && /^[0-9a-f-]{36}$/i.test(d)) }
@@ -149,6 +152,24 @@ export async function POST(req: Request) {
     case "deleteRunoffVoterVotes":
       if (!body.voterName) return bad("Falta el nombre.");
       ({ error } = await sb.from("runoff_votes").delete().eq("voter_name", body.voterName));
+      break;
+    case "addRecapPhoto":
+      if (!Number.isInteger(body.month) || body.month < 1 || body.month > 12) return bad("Mes inválido.");
+      if (!/^https:\/\//.test(body.url ?? "")) return bad("Falta la foto.");
+      ({ error } = await sb
+        .from("recap_photos")
+        .insert({ month: body.month, url: body.url, sort_order: Math.floor(body.sort_order) || 0 }));
+      break;
+    case "orderRecapPhotos": {
+      if (!Array.isArray(body.ids)) return bad("Falta el orden.");
+      const updates = await Promise.all(
+        body.ids.map((id, i) => sb.from("recap_photos").update({ sort_order: i }).eq("id", id)),
+      );
+      error = updates.find((u) => u.error)?.error ?? null;
+      break;
+    }
+    case "deleteRecapPhoto":
+      ({ error } = await sb.from("recap_photos").delete().eq("id", body.id));
       break;
     default:
       return bad("Acción desconocida.");

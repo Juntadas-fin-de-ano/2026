@@ -46,11 +46,20 @@ export interface Settings {
   voting_open: boolean;
   /** Segunda vuelta abierta: la página de votación pasa a modo balotaje. */
   runoff_open: boolean;
-  /** -1 = el mapa de la isla; 0..n-1 = premio; n = pantalla final. */
+  /** -2 = el rewind del año; -1 = el mapa de la isla; 0..n-1 = premio; n = pantalla final. */
   show_award_index: number;
   show_step: number;
   /** Premios ya entregados en la gala (se ven con el ganador en el mapa). */
   show_done: string[];
+}
+
+/** Una foto del rewind del año. */
+export interface RecapPhoto {
+  id: string;
+  /** 1..12 */
+  month: number;
+  url: string;
+  sort_order: number;
 }
 
 export interface Finalist {
@@ -86,4 +95,5 @@ export interface AllData {
   /** Vacío si no hubo segunda vuelta. */
   finalists: Finalist[];
   runoffVotes: RunoffVote[];
+  recapPhotos: RecapPhoto[];
 }

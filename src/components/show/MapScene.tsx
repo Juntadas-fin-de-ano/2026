@@ -44,6 +44,7 @@ export function MapScene({
   done,
   from,
   onPick,
+  onRecap,
   onFinal,
 }: {
   results: AwardResult[];
@@ -51,6 +52,8 @@ export function MapScene({
   /** Premio del que se viene (para volar de vuelta desde ahí), o null. */
   from: number | null;
   onPick: (i: number) => void;
+  /** Tocaron la fuente del medio. */
+  onRecap: () => void;
   onFinal: () => void;
 }) {
   const total = results.length;
@@ -70,12 +73,14 @@ export function MapScene({
   return (
     <motion.div
       className="absolute inset-0 overflow-hidden bg-black"
+      // Que el toque en un lugar no llegue también al "clic = avanzar" de la pantalla (se salteaba el primer paso).
+      onClick={(e) => e.stopPropagation()}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: 0.8 } }}
       // Espera el vuelo de la cámara y recién al final se funde.
       exit={{ opacity: 0, transition: { duration: 0.35, delay: 1.0 } }}
     >
-      <Island3D results={results} done={done} from={from} leavingTo={leavingTo} onPick={onPick} />
+      <Island3D results={results} done={done} from={from} leavingTo={leavingTo} onPick={onPick} onRecap={onRecap} />
 
       {allDone && leavingTo == null && (
         <motion.button

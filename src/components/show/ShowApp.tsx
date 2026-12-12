@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useShowState } from "@/lib/useShowState";
 import { computeAll, type AwardResult } from "@/lib/results";
-import { MAP, STEPS, isFinal, isMap, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
+import { MAP, RECAP, STEPS, isFinal, isMap, isRecap, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
 import { youtubeId } from "@/lib/media";
 import * as sfx from "@/lib/sfx";
 import { unlockSpeech } from "@/lib/speech";
@@ -13,9 +13,10 @@ import { Backdrop } from "./Backdrop";
 import { DescriptionScene, DrumrollScene, FinalScene, IntroScene, NomineesScene, RevealScene } from "./Scenes";
 import { WhyScene } from "./WhyScene";
 import { MapScene } from "./MapScene";
+import { RecapScene } from "./RecapScene";
 
 export function ShowApp({ adminKey }: { adminKey: string }) {
-  const { data, error, pos, go, reload } = useShowState(adminKey);
+  const { data, error, recap, pos, go, reload } = useShowState(adminKey);
   const [started, setStarted] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
 
@@ -26,6 +27,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
   const total = results.length;
   const final = isFinal(pos, total);
   const onMap = isMap(pos);
+  const onRecap = isRecap(pos);
   const done = data?.settings.show_done ?? [];
   const allDone = total > 0 && results.every((r) => done.includes(r.award.id));
 
@@ -35,8 +37,8 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
 
   const skip = useMemo(() => skipEmptyDescriptions(results.map((r) => r.award)), [results]);
   const next = useCallback(() => {
-    if (!isMap(pos)) go(nextPos(pos, total, skip));
-  }, [go, pos, total, skip]);
+    if (!isMap(pos)) go(nextPos(pos, total, recap.length, skip));
+  }, [go, pos, total, recap.length, skip]);
   const prev = useCallback(() => go(prevPos(pos, total, skip)), [go, pos, total, skip]);
 
   // Teclado y controles de presentación (los clickers mandan PageDown/PageUp).
@@ -44,9 +46,10 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
     if (!started) return;
     const onKey = (e: KeyboardEvent) => {
       if (isMap(pos)) {
-        // En el mapa: 1-9 elige un lugar; Enter/Espacio va a la final cuando están todos.
+        // En el mapa: 1-9 elige un lugar; 0, la fuente (rewind); Enter/Espacio va a la final cuando están todos.
         const n = Number(e.key);
         if (n >= 1 && n <= total) go({ award: n - 1, step: 0 });
+        else if (e.key === "0") go({ award: RECAP, step: 0 });
         else if (["Space", "Enter"].includes(e.code) && allDone) go({ award: total, step: 0 });
         else if (e.code === "KeyF") toggleFullscreen();
         return;
@@ -113,7 +116,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
       {!started ? (
         <StartScreen
           onStart={start}
-          position={onMap ? "el mapa" : final ? "la pantalla final" : `el premio ${pos.award + 1} de ${total}`}
+          position={onMap ? "el mapa" : onRecap ? "el rewind" : final ? "la pantalla final" : `el premio ${pos.award + 1} de ${total}`}
           fresh={onMap && done.length === 0}
         />
       ) : (
@@ -126,16 +129,23 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
                 done={done}
                 from={trail.prev}
                 onPick={(i) => go({ award: i, step: 0 })}
+                onRecap={() => go({ award: RECAP, step: 0 })}
                 onFinal={() => go({ award: total, step: 0 })}
               />
+            ) : onRecap ? (
+              <RecapScene key="recap" slides={recap} step={pos.step} />
             ) : final ? (
               <FinalScene key={sceneKey} results={results} />
             ) : current ? (
               <Scene key={sceneKey} result={current} index={pos.award} total={total} step={step} onAuto={next} />
             ) : null}
           </AnimatePresence>
-          <Preloader results={results} award={pos.award} />
-          {!final && !onMap && (
+          <Preloader
+            results={results}
+            award={pos.award}
+            recapUrls={onMap ? recap.slice(0, 3).map((s) => s.url) : onRecap ? recap.slice(pos.step, pos.step + 5).map((s) => s.url) : []}
+          />
+          {!final && !onMap && !onRecap && (
             <div className="pointer-events-none absolute right-[2vw] bottom-[1.5vh] text-[1.4vh] tracking-widest text-ivory/25">
               {pos.award + 1}/{total} · {pos.step + 1}/{STEPS.length}
             </div>
@@ -216,18 +226,26 @@ function StartScreen({ onStart, position, fresh }: { onStart: () => void; positi
         {fresh ? "Arranca desde el principio." : `Retomamos desde ${position}.`} Pantalla completa y sonido al tocar.
       </p>
       <p className="mt-[1vh] text-[1.8vh] text-ivory/35">
-        Mapa: clic en un lugar o 1–8 · En un premio: Espacio / → / clic avanza, ← vuelve, M vuelve al mapa · F: pantalla completa
+        Mapa: clic en un lugar o 1–8 (0: rewind) · En un premio: Espacio / → / clic avanza, ← vuelve, M vuelve al mapa · F: pantalla completa
       </p>
     </div>
   );
 }
 
 /** Precarga fotos y medios del premio actual y el siguiente para que no haya cortes. */
-function Preloader({ results, award }: { results: AwardResult[]; award: number }) {
+function Preloader({
+  results,
+  award,
+  recapUrls,
+}: {
+  results: AwardResult[];
+  award: number;
+  recapUrls: (string | null)[];
+}) {
   const loaded = useRef(new Set<string>());
   const targets = [results[award], results[award + 1]].filter(Boolean) as AwardResult[];
 
-  const images: string[] = [];
+  const images: string[] = recapUrls.filter((u) => u != null);
   const videos: string[] = [];
   for (const r of targets) {
     for (const t of r.firstRoundTally) if (t.candidate.photo_url) images.push(t.candidate.photo_url);

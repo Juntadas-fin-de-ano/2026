@@ -54,7 +54,7 @@ export async function compressImage(file: File): Promise<Blob> {
 }
 
 interface UploadOpts {
-  purpose: "vote" | "candidate";
+  purpose: "vote" | "candidate" | "recap";
   awardId?: string;
   adminKey?: string;
   onProgress?: (fraction: number) => void;
