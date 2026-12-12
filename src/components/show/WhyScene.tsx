@@ -6,11 +6,13 @@ import type { AwardResult } from "@/lib/results";
 import type { Vote } from "@/lib/types";
 import { driveId, linkKind, prettyHost, youtubeId } from "@/lib/media";
 import * as sfx from "@/lib/sfx";
+import { speak } from "@/lib/speech";
 import { SceneWrap } from "./Scenes";
 
 export function WhyScene({ result }: { result: AwardResult }) {
   const { reasons, winners } = result;
-  const [i, setI] = useState(0);
+  // Sube sin parar; el módulo da el contenido. Así se sabe si ya se dio la vuelta completa.
+  const [turn, setTurn] = useState(0);
   const names = winners.map((w) => w.name).join(" y ");
   const plural = winners.length > 1;
 
@@ -22,7 +24,7 @@ export function WhyScene({ result }: { result: AwardResult }) {
     return () => clearTimeout(t);
   }, [noReasons]);
 
-  const next = () => setI((x) => (reasons.length ? (x + 1) % reasons.length : 0));
+  const next = () => setTurn((x) => x + 1);
 
   if (winners.length === 0) {
     return (
@@ -63,7 +65,8 @@ export function WhyScene({ result }: { result: AwardResult }) {
     );
   }
 
-  const v = reasons[i % reasons.length];
+  const i = turn % reasons.length;
+  const v = reasons[i];
 
   return (
     <motion.div
@@ -74,14 +77,14 @@ export function WhyScene({ result }: { result: AwardResult }) {
     >
       <AnimatePresence mode="wait">
         <motion.div
-          key={`${v.id}-${i}`}
+          key={`${v.id}-${turn}`}
           className="absolute inset-0"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.7 }}
         >
-          <ReasonItem vote={v} onEnd={next} single={reasons.length === 1} />
+          <ReasonItem vote={v} onEnd={next} single={reasons.length === 1} aloud={turn < reasons.length} />
         </motion.div>
       </AnimatePresence>
 
@@ -132,10 +135,21 @@ function useTimer(ms: number, onEnd: () => void, single: boolean) {
   }, [ms, single]);
 }
 
-function ReasonItem({ vote, onEnd, single }: { vote: Vote; onEnd: () => void; single: boolean }) {
+function ReasonItem({
+  vote,
+  onEnd,
+  single,
+  aloud,
+}: {
+  vote: Vote;
+  onEnd: () => void;
+  single: boolean;
+  /** Leer la frase en voz alta (solo en la primera vuelta, para no repetirla sin fin). */
+  aloud: boolean;
+}) {
   switch (vote.content_type) {
     case "text":
-      return <QuoteItem vote={vote} onEnd={onEnd} single={single} />;
+      return <QuoteItem vote={vote} onEnd={onEnd} single={single} aloud={aloud} />;
     case "image":
       return <ImageItem vote={vote} onEnd={onEnd} single={single} />;
     case "video":
@@ -147,9 +161,37 @@ function ReasonItem({ vote, onEnd, single }: { vote: Vote; onEnd: () => void; si
   }
 }
 
-function QuoteItem({ vote, onEnd, single }: { vote: Vote; onEnd: () => void; single: boolean }) {
+function QuoteItem({
+  vote,
+  onEnd,
+  single,
+  aloud,
+}: {
+  vote: Vote;
+  onEnd: () => void;
+  single: boolean;
+  aloud: boolean;
+}) {
   const text = vote.text ?? "";
-  useTimer(Math.min(16000, 5500 + text.length * 70), onEnd, single);
+  const readingMs = Math.min(16000, 5500 + text.length * 70);
+  // Mientras habla se espera a que termine (con un tope por si el navegador nunca avisa).
+  const [ms, setMs] = useState(aloud ? 60_000 : readingMs);
+  useTimer(ms, onEnd, single);
+
+  useEffect(() => {
+    if (!aloud) return;
+    const t0 = Date.now();
+    let stop = () => {};
+    // Espera a que la frase termine de aparecer.
+    const t = setTimeout(() => {
+      stop = speak(text, () => setMs(Math.max(2500, readingMs - (Date.now() - t0))));
+    }, 1200);
+    return () => {
+      clearTimeout(t);
+      stop();
+    };
+  }, [aloud, text, readingMs]);
+
   const size = text.length > 180 ? "6vh" : text.length > 90 ? "8vh" : "11vh";
   return (
     <div className="tv-safe flex h-full flex-col items-center justify-center pt-[14vh]">
