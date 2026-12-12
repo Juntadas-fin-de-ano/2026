@@ -82,6 +82,17 @@ export function MapScene({
     >
       <Island3D results={results} done={done} from={from} leavingTo={leavingTo} onPick={onPick} onRecap={onRecap} />
 
+      {/* Oscurece un poco el cielo para que el título dorado se lea. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[24vh] bg-linear-to-b from-ink/85 via-ink/55 to-transparent" />
+      <motion.h1
+        className="pointer-events-none absolute inset-x-0 top-[3vh] z-20 text-center font-display text-[clamp(2rem,7vh,10rem)] leading-[1.15] italic drop-shadow-[0_0.5vh_1.5vh_rgba(0,0,0,0.65)]"
+        initial={{ y: "-3vh", opacity: 0 }}
+        animate={{ y: "0vh", opacity: leavingTo == null ? 1 : 0 }}
+        transition={{ delay: leavingTo == null ? 0.8 : 0, duration: 0.6 }}
+      >
+        <span className="text-gold text-gold-shine px-[0.1em]">Juntada fin de año 2026</span>
+      </motion.h1>
+
       {allDone && leavingTo == null && (
         <motion.button
           onClick={(e) => {

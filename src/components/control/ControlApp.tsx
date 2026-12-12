@@ -202,6 +202,33 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
           <div className="mt-1 text-sm text-muted">Lo próximo: {upcomingLabel}</div>
         </div>
 
+        {slide && (
+          <div className="mt-3 grid grid-cols-4 gap-2">
+            {MONTHS.map((name, i) => {
+              // Primera foto del mes; -1 si el mes no tiene fotos.
+              const first = recap.findIndex((s) => s.month === i + 1);
+              const active = slide.month === i + 1;
+              return (
+                <button
+                  key={name}
+                  aria-label={name}
+                  aria-pressed={active}
+                  disabled={first < 0}
+                  onClick={() => {
+                    vibrate();
+                    go({ award: RECAP, step: first });
+                  }}
+                  className={`min-h-12 rounded-2xl text-sm font-semibold active:scale-95 disabled:opacity-25 ${
+                    active ? "btn-gold" : "border border-gold/25 bg-smoke/70"
+                  }`}
+                >
+                  {name.slice(0, 3)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {!final && r && spoilers && (
           <motion.div
             initial={{ opacity: 0 }}
