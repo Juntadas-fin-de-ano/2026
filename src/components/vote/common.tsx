@@ -65,7 +65,7 @@ export function Closed() {
       </h1>
       <div className="rule-gold my-6 w-40" />
       <p className="max-w-sm text-lg text-ivory/80">
-        Las urnas ya las está analizando Escripaio. Ahora queda esperar a que el Pelado consiga novia.
+        Escripaio está analizando las urnas. Ahora queda esperar a que el Pelado consiga novia.
       </p>
     </main>
   );
