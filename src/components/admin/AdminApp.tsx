@@ -819,7 +819,9 @@ function GalaTab({ data, act, adminKey }: { data: AllData; act: Act; adminKey: s
       <div className="gold-border rounded-3xl p-4">
         <h2 className="mb-1 font-display text-2xl italic text-gold">Estado de la gala</h2>
         <p className="text-ivory/80">
-          {award ? (
+          {ai < 0 ? (
+            "🗺️ En el mapa de la isla"
+          ) : award ? (
             <>
               Premio {ai + 1}/{data.awards.length}: <b>{award.title}</b> · {STEP_LABELS[stepName(st)]}
             </>
@@ -827,8 +829,15 @@ function GalaTab({ data, act, adminKey }: { data: AllData; act: Act; adminKey: s
             "Pantalla final de ganadores"
           )}
         </p>
+        <p className="text-sm text-muted">
+          Entregados: {data.awards.filter((a) => (data.settings.show_done ?? []).includes(a.id)).length}/
+          {data.awards.length}
+        </p>
         <button
-          onClick={() => confirm("¿Volver la gala al principio?") && act({ action: "setShow", award: 0, step: 0 })}
+          onClick={() =>
+            confirm("¿Volver la gala al principio? El mapa queda sin premios entregados.") &&
+            act({ action: "setShow", award: -1, step: 0, done: [] })
+          }
           className="mt-3 min-h-11 rounded-full border border-gold/30 px-4 text-sm font-semibold"
         >
           ⏮ Reiniciar gala

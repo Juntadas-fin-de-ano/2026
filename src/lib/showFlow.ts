@@ -10,6 +10,15 @@ export const STEP_LABELS: Record<StepName, string> = {
   why: "¿Por qué ganó?",
 };
 
+/** Índice de premio que representa el mapa de la isla. */
+export const MAP = -1;
+
+/** Desde este paso el premio cuenta como entregado (ya se vio el ganador). */
+export const REVEAL_STEP = STEPS.indexOf("reveal");
+
+/**
+ * Posición de la gala: award = MAP (mapa), 0..n-1 (un premio, con su paso) o n (final).
+ */
 export interface ShowPos {
   award: number;
   step: number;
@@ -19,6 +28,10 @@ export function stepName(step: number): StepName {
   return STEPS[Math.max(0, Math.min(STEPS.length - 1, step))];
 }
 
+export function isMap(pos: ShowPos): boolean {
+  return pos.award < 0;
+}
+
 export function isFinal(pos: ShowPos, awardsCount: number): boolean {
   return pos.award >= awardsCount;
 }
@@ -26,40 +39,36 @@ export function isFinal(pos: ShowPos, awardsCount: number): boolean {
 /** Pasos que se saltean (por ejemplo, la descripción de un premio que no tiene). */
 export type SkipFn = (pos: ShowPos) => boolean;
 
+const MAP_POS: ShowPos = { award: MAP, step: 0 };
+
 function rawNext(pos: ShowPos, awardsCount: number): ShowPos {
-  if (isFinal(pos, awardsCount)) return pos;
+  if (isMap(pos) || isFinal(pos, awardsCount)) return pos;
   if (pos.step < STEPS.length - 1) return { award: pos.award, step: pos.step + 1 };
-  return { award: pos.award + 1, step: 0 };
+  return MAP_POS; // terminado el premio, se vuelve a la isla
 }
 
 function rawPrev(pos: ShowPos, awardsCount: number): ShowPos {
-  if (isFinal(pos, awardsCount)) {
-    return awardsCount > 0 ? { award: awardsCount - 1, step: STEPS.length - 1 } : pos;
-  }
+  if (isMap(pos)) return pos;
+  if (isFinal(pos, awardsCount)) return MAP_POS;
   if (pos.step > 0) return { award: pos.award, step: pos.step - 1 };
-  if (pos.award > 0) return { award: pos.award - 1, step: STEPS.length - 1 };
-  return pos;
+  return MAP_POS;
 }
 
 export function nextPos(pos: ShowPos, awardsCount: number, skip?: SkipFn): ShowPos {
   let p = rawNext(pos, awardsCount);
-  while (skip && !isFinal(p, awardsCount) && skip(p)) p = rawNext(p, awardsCount);
+  while (skip && !isMap(p) && !isFinal(p, awardsCount) && skip(p)) p = rawNext(p, awardsCount);
   return p;
 }
 
 export function prevPos(pos: ShowPos, awardsCount: number, skip?: SkipFn): ShowPos {
   let p = rawPrev(pos, awardsCount);
-  while (skip && skip(p)) {
-    const q = rawPrev(p, awardsCount);
-    if (q.award === p.award && q.step === p.step) break;
-    p = q;
-  }
+  while (skip && !isMap(p) && skip(p)) p = rawPrev(p, awardsCount);
   return p;
 }
 
 export function clampPos(pos: ShowPos, awardsCount: number): ShowPos {
-  const award = Math.max(0, Math.min(awardsCount, pos.award));
-  const step = award >= awardsCount ? 0 : Math.max(0, Math.min(STEPS.length - 1, pos.step));
+  const award = Math.max(MAP, Math.min(awardsCount, Math.floor(pos.award)));
+  const step = award < 0 || award >= awardsCount ? 0 : Math.max(0, Math.min(STEPS.length - 1, pos.step));
   return { award, step };
 }
 

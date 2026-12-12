@@ -19,15 +19,15 @@ insert into public.candidates (name, sort_order) values
   ('Gordo',    8);
 
 insert into public.awards (title, description, emoji, sort_order, reason_mode) values
-  ('Tibio del año',              null, '🫤', 1, 'none'),
-  ('Carenciada del año',         null, '🥺', 2, 'text_video'),
+  ('Tibio del año',              null, '🌡️', 1, 'none'),
+  ('Carenciada del año',         null, '🤡', 2, 'text_video'),
   ('Frase célebre del año',      null, '💬', 3, 'text'),
-  ('Dominado del año',           null, '⛓️', 4, 'none'),
+  ('Dominado del año',           null, '🦮', 4, 'none'),
   ('Bs As MVP',                  null, '🏙️', 5, 'none'),
   ('No resiste archivo del año', null, '🗄️', 6, 'none'),
-  ('Rabino del año',             null, '🎩', 7, 'none'),
+  ('Rabino del año',             null, '🇮🇱', 7, 'none'),
   ('Video del año',              null, '🎬', 8, 'video');
 
 update public.settings
-set voting_open = true, show_award_index = 0, show_step = 0, updated_at = now()
+set voting_open = true, show_award_index = -1, show_step = 0, show_done = '{}', updated_at = now()
 where id = 1;

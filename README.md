@@ -84,6 +84,8 @@ Para probar desde el celu en la misma red: `npm run dev -- -H 0.0.0.0` y entrá 
 3. Tu celu → `/control?key=…`. Con **Siguiente** avanzás y la tele reacciona al instante. El botón 👁/🙈 muestra u oculta quién gana.
 4. En la tele también se avanza con **Espacio / → / clic** y se vuelve con **←**. **R** reinicia el premio y **F** activa o desactiva la pantalla completa. Los clickers de presentación funcionan (mandan PageDown/PageUp).
 
+La gala arranca en **la Isla de los Premios**: una escena 3D (three.js, al atardecer) con un lugar por premio (Termas Tibias, Casita del Mimo, Teatro, Castillo, Mirador Porteño, Archivo, Salón del Rabino y Cine, en el orden de los premios). Tocando un lugar (en la tele o desde `/control`) la cámara vuela hacia ahí y arranca ese premio; al terminar se vuelve al mapa, y el lugar queda con el trofeo y la foto del ganador. Con los 8 entregados aparece el botón de **la gran final**. En la tele: 1–8 elige un lugar y M vuelve al mapa. Conviene una compu con placa de video o gráficos integrados decentes; three.js se carga solo en `/show`.
+
 Cada premio tiene 6 pasos: presentación → descripción leída en voz alta → nominados → redoble (pasa solo a la revelación) → ganador → ¿por qué ganó?. La voz es la del navegador (Web Speech API, en español): no hay que configurar nada; en Chrome/Edge suena mejor. Si un premio no tiene descripción, ese paso se saltea. Después del último premio sale la pantalla final con todos los ganadores. Si se recarga la página, la gala sigue donde estaba, porque la posición vive en `settings`.
 
 ## Seguridad

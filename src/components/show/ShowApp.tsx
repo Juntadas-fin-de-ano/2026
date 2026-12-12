@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useShowState } from "@/lib/useShowState";
 import { computeAll, type AwardResult } from "@/lib/results";
-import { STEPS, isFinal, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
+import { MAP, STEPS, isFinal, isMap, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
 import { youtubeId } from "@/lib/media";
 import * as sfx from "@/lib/sfx";
 import { unlockSpeech } from "@/lib/speech";
@@ -12,6 +12,7 @@ import { ErrorScreen, Loading } from "@/components/shared/Screens";
 import { Backdrop } from "./Backdrop";
 import { DescriptionScene, DrumrollScene, FinalScene, IntroScene, NomineesScene, RevealScene } from "./Scenes";
 import { WhyScene } from "./WhyScene";
+import { MapScene } from "./MapScene";
 
 export function ShowApp({ adminKey }: { adminKey: string }) {
   const { data, error, pos, go, reload } = useShowState(adminKey);
@@ -24,21 +25,40 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
   );
   const total = results.length;
   const final = isFinal(pos, total);
+  const onMap = isMap(pos);
+  const done = data?.settings.show_done ?? [];
+  const allDone = total > 0 && results.every((r) => done.includes(r.award.id));
+
+  // De qué premio se viene (para el zoom de vuelta al mapa). Estado derivado durante el render.
+  const [trail, setTrail] = useState({ cur: pos.award, prev: null as number | null });
+  if (trail.cur !== pos.award) setTrail({ cur: pos.award, prev: trail.cur });
 
   const skip = useMemo(() => skipEmptyDescriptions(results.map((r) => r.award)), [results]);
-  const next = useCallback(() => go(nextPos(pos, total, skip)), [go, pos, total, skip]);
+  const next = useCallback(() => {
+    if (!isMap(pos)) go(nextPos(pos, total, skip));
+  }, [go, pos, total, skip]);
   const prev = useCallback(() => go(prevPos(pos, total, skip)), [go, pos, total, skip]);
 
   // Teclado y controles de presentación (los clickers mandan PageDown/PageUp).
   useEffect(() => {
     if (!started) return;
     const onKey = (e: KeyboardEvent) => {
+      if (isMap(pos)) {
+        // En el mapa: 1-9 elige un lugar; Enter/Espacio va a la final cuando están todos.
+        const n = Number(e.key);
+        if (n >= 1 && n <= total) go({ award: n - 1, step: 0 });
+        else if (["Space", "Enter"].includes(e.code) && allDone) go({ award: total, step: 0 });
+        else if (e.code === "KeyF") toggleFullscreen();
+        return;
+      }
       if (["Space", "ArrowRight", "PageDown", "Enter", "ArrowDown"].includes(e.code)) {
         e.preventDefault();
         next();
       } else if (["ArrowLeft", "PageUp", "Backspace", "ArrowUp"].includes(e.code)) {
         e.preventDefault();
         prev();
+      } else if (e.code === "KeyM" || e.code === "Escape") {
+        go({ award: MAP, step: 0 });
       } else if (e.code === "KeyR") {
         go({ award: pos.award, step: 0 });
       } else if (e.code === "KeyF") {
@@ -47,7 +67,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [started, next, prev, go, pos.award]);
+  }, [started, next, prev, go, pos, total, allDone]);
 
   // Esconder el cursor tras 2.5 s quieto.
   useEffect(() => {
@@ -80,7 +100,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
 
   const current: AwardResult | undefined = results[pos.award];
   const step = stepName(pos.step);
-  const sceneKey = final ? "final" : `${pos.award}-${pos.step}`;
+  const sceneKey = onMap ? "map" : final ? "final" : `${pos.award}-${pos.step}`;
   const intensity = step === "reveal" ? 2.2 : step === "drumroll" ? 1.6 : 1;
 
   return (
@@ -93,20 +113,29 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
       {!started ? (
         <StartScreen
           onStart={start}
-          position={final ? "la pantalla final" : `el premio ${pos.award + 1} de ${total}`}
-          fresh={pos.award === 0 && pos.step === 0}
+          position={onMap ? "el mapa" : final ? "la pantalla final" : `el premio ${pos.award + 1} de ${total}`}
+          fresh={onMap && done.length === 0}
         />
       ) : (
         <>
-          <AnimatePresence mode="wait">
-            {final ? (
+          <AnimatePresence mode="wait" custom={pos.award}>
+            {onMap ? (
+              <MapScene
+                key="map"
+                results={results}
+                done={done}
+                from={trail.prev}
+                onPick={(i) => go({ award: i, step: 0 })}
+                onFinal={() => go({ award: total, step: 0 })}
+              />
+            ) : final ? (
               <FinalScene key={sceneKey} results={results} />
             ) : current ? (
               <Scene key={sceneKey} result={current} index={pos.award} total={total} step={step} onAuto={next} />
             ) : null}
           </AnimatePresence>
           <Preloader results={results} award={pos.award} />
-          {!final && (
+          {!final && !onMap && (
             <div className="pointer-events-none absolute right-[2vw] bottom-[1.5vh] text-[1.4vh] tracking-widest text-ivory/25">
               {pos.award + 1}/{total} · {pos.step + 1}/{STEPS.length}
             </div>
@@ -187,7 +216,7 @@ function StartScreen({ onStart, position, fresh }: { onStart: () => void; positi
         {fresh ? "Arranca desde el principio." : `Retomamos desde ${position}.`} Pantalla completa y sonido al tocar.
       </p>
       <p className="mt-[1vh] text-[1.8vh] text-ivory/35">
-        Espacio / → / clic: avanzar · ←: volver · R: reiniciar premio · F: pantalla completa
+        Mapa: clic en un lugar o 1–8 · En un premio: Espacio / → / clic avanza, ← vuelve, M vuelve al mapa · F: pantalla completa
       </p>
     </div>
   );

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AllData } from "./types";
 import { fetchAllAdmin, subscribeSettings } from "./data";
 import { adminCall } from "./adminApi";
-import { clampPos, type ShowPos } from "./showFlow";
+import { MAP, REVEAL_STEP, clampPos, type ShowPos } from "./showFlow";
 
 /**
  * Estado compartido de la gala: datos + posición (premio/paso) sincronizada
@@ -13,7 +13,7 @@ import { clampPos, type ShowPos } from "./showFlow";
 export function useShowState(adminKey: string) {
   const [data, setData] = useState<AllData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pos, setPos] = useState<ShowPos>({ award: 0, step: 0 });
+  const [pos, setPos] = useState<ShowPos>({ award: MAP, step: 0 });
   const lastLocal = useRef<{ pos: ShowPos; t: number } | null>(null);
   const awardsCount = data?.awards.length ?? 0;
 
@@ -47,16 +47,31 @@ export function useShowState(adminKey: string) {
     });
   }, [awardsCount]);
 
+  const done = data?.settings.show_done;
+  const awards = data?.awards;
+
+  /** Mueve la gala. Con resetDone, vacía la lista de premios entregados (reiniciar gala). */
   const go = useCallback(
-    (p: ShowPos) => {
+    (p: ShowPos, opts: { resetDone?: boolean } = {}) => {
       const next = clampPos(p, awardsCount);
       lastLocal.current = { pos: next, t: Date.now() };
       setPos(next);
-      adminCall(adminKey, { action: "setShow", award: next.award, step: next.step }).catch((e) =>
+
+      // Un premio cuenta como entregado cuando se llega a la revelación del ganador.
+      let newDone: string[] | undefined = opts.resetDone ? [] : undefined;
+      const id = awards?.[next.award]?.id;
+      const base = newDone ?? done ?? [];
+      if (id && next.step >= REVEAL_STEP && !base.includes(id)) newDone = [...base, id];
+      if (newDone) {
+        const nd = newDone;
+        setData((d) => (d ? { ...d, settings: { ...d.settings, show_done: nd } } : d));
+      }
+
+      adminCall(adminKey, { action: "setShow", award: next.award, step: next.step, done: newDone }).catch((e) =>
         console.error("No se pudo guardar la posición", e),
       );
     },
-    [adminKey, awardsCount],
+    [adminKey, awardsCount, awards, done],
   );
 
   return { data, error, pos, go, reload };

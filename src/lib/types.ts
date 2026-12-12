@@ -46,8 +46,11 @@ export interface Settings {
   voting_open: boolean;
   /** Segunda vuelta abierta: la página de votación pasa a modo balotaje. */
   runoff_open: boolean;
+  /** -1 = el mapa de la isla; 0..n-1 = premio; n = pantalla final. */
   show_award_index: number;
   show_step: number;
+  /** Premios ya entregados en la gala (se ven con el ganador en el mapa). */
+  show_done: string[];
 }
 
 export interface Finalist {

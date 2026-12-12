@@ -5,7 +5,7 @@ import type { Candidate, Vote } from "@/lib/types";
 
 type Body =
   | { action: "setVotingOpen"; open: boolean }
-  | { action: "setShow"; award: number; step: number }
+  | { action: "setShow"; award: number; step: number; done?: string[] }
   | { action: "deleteVote"; id: string }
   | { action: "deleteVoterVotes"; voterName: string }
   | { action: "setFeatured"; id: string; featured: boolean }
@@ -53,8 +53,11 @@ export async function POST(req: Request) {
     case "setShow":
       ({ error } = await sb.from("settings").upsert({
         id: 1,
-        show_award_index: Math.max(0, Math.floor(body.award)),
+        show_award_index: Math.max(-1, Math.floor(body.award)),
         show_step: Math.max(0, Math.floor(body.step)),
+        ...(Array.isArray(body.done)
+          ? { show_done: body.done.filter((d) => typeof d === "string" && /^[0-9a-f-]{36}$/i.test(d)) }
+          : {}),
         updated_at: now,
       }));
       break;

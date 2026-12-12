@@ -53,12 +53,17 @@ create table if not exists public.settings (
   id                int primary key default 1 check (id = 1),
   voting_open       boolean not null default true,
   runoff_open       boolean not null default false,
-  show_award_index  int not null default 0,
+  -- -1 = mapa de la isla; 0..n-1 = premio; n = pantalla final.
+  show_award_index  int not null default -1,
   show_step         int not null default 0,
+  -- Premios ya entregados en la gala (en el mapa se ven con el ganador).
+  show_done         uuid[] not null default '{}',
   updated_at        timestamptz not null default now()
 );
 
 insert into public.settings (id) values (1) on conflict (id) do nothing;
+
+alter table public.settings add column if not exists show_done uuid[] not null default '{}';
 
 -- ---------- RLS ----------
 -- La anon key (la que está en el navegador) solo puede leer candidatos,

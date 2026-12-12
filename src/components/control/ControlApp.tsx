@@ -4,7 +4,18 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useShowState } from "@/lib/useShowState";
 import { computeAll } from "@/lib/results";
-import { STEPS, STEP_LABELS, isFinal, nextPos, prevPos, skipEmptyDescriptions, stepName } from "@/lib/showFlow";
+import {
+  MAP,
+  STEPS,
+  STEP_LABELS,
+  isFinal,
+  isMap,
+  nextPos,
+  prevPos,
+  skipEmptyDescriptions,
+  stepName,
+} from "@/lib/showFlow";
+import { slotFor } from "@/components/show/MapScene";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 
@@ -16,7 +27,6 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
   const [spoilers, setSpoilers] = useState(
     () => typeof window === "undefined" || localStorage.getItem(SPOILER_KEY) !== "off",
   );
-  const [showJump, setShowJump] = useState(false);
   const toggleSpoilers = () => {
     const v = !spoilers;
     setSpoilers(v);
@@ -37,7 +47,13 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
   const step = stepName(pos.step);
   const skip = skipEmptyDescriptions(results.map((x) => x.award));
   const upcoming = nextPos(pos, total, skip);
-  const upcomingLabel = isFinal(upcoming, total)
+  const onMap = isMap(pos);
+  const done = data.settings.show_done ?? [];
+  const doneCount = results.filter((x) => done.includes(x.award.id)).length;
+  const allDone = total > 0 && doneCount === total;
+  const upcomingLabel = isMap(upcoming)
+    ? "Volver al mapa"
+    : isFinal(upcoming, total)
     ? "Pantalla final de ganadores"
     : upcoming.award !== pos.award
       ? `Premio ${upcoming.award + 1}: ${results[upcoming.award]?.award.title}`
@@ -65,6 +81,61 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
       </header>
 
       <main className="mx-auto w-full max-w-lg flex-1 overflow-y-auto px-4">
+        {onMap ? (
+          <div className="pb-4">
+            <div className="gold-border rounded-3xl p-4">
+              <div className="text-xs tracking-[0.25em] text-muted uppercase">En la tele</div>
+              <div className="font-display text-3xl italic text-gold">🗺️ El mapa de la isla</div>
+              <div className="mt-1 text-sm text-muted">
+                {doneCount}/{total} entregados · tocá un lugar para ir a ese premio
+              </div>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {results.map((x, i) => {
+                const isDone = done.includes(x.award.id);
+                const slot = slotFor(i);
+                return (
+                  <li key={x.award.id}>
+                    <button
+                      onClick={() => {
+                        vibrate();
+                        go({ award: i, step: 0 });
+                      }}
+                      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left active:scale-[0.98] ${
+                        isDone ? "border border-gold/40 bg-gold/10" : "bg-smoke/70"
+                      }`}
+                    >
+                      <span className="text-3xl">{slot.icon}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs text-muted">{slot.place}</span>
+                        <span className={`block truncate font-semibold ${isDone ? "text-gold" : ""}`}>
+                          {x.award.emoji} {x.award.title}
+                        </span>
+                        {isDone && spoilers && x.winners.length > 0 && (
+                          <span className="block text-xs text-gold-light">
+                            🏆 {x.winners.map((w) => w.name).join(" & ")}
+                          </span>
+                        )}
+                      </span>
+                      {isDone && <span className="text-gold">✓</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              onClick={() => {
+                if (!allDone && !confirm("Todavía faltan premios. ¿Ir igual a la pantalla final?")) return;
+                vibrate();
+                go({ award: total, step: 0 });
+              }}
+              className={`mt-3 min-h-14 w-full rounded-full text-lg font-bold ${allDone ? "btn-gold" : "border border-gold/30"}`}
+            >
+              🏆 La gran final
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="gold-border rounded-3xl p-4">
           {final ? (
             <>
@@ -133,41 +204,19 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
         )}
 
         <button
-          onClick={() => setShowJump(!showJump)}
-          className="mt-3 min-h-11 w-full rounded-full border border-gold/20 text-sm text-ivory/70"
+          onClick={() => {
+            vibrate();
+            go({ award: MAP, step: 0 });
+          }}
+          className="mt-3 min-h-12 w-full rounded-full border border-gold/30 text-sm font-semibold text-ivory/80"
         >
-          {showJump ? "Cerrar" : "Saltar a un premio…"}
+          🗺️ Volver al mapa
         </button>
-        {showJump && (
-          <ul className="mt-2 space-y-1.5 pb-4">
-            {results.map((x, i) => (
-              <li key={x.award.id}>
-                <button
-                  onClick={() => {
-                    go({ award: i, step: 0 });
-                    setShowJump(false);
-                  }}
-                  className={`min-h-12 w-full rounded-2xl px-4 text-left ${i === pos.award ? "bg-gold/20 text-gold" : "bg-smoke/70"}`}
-                >
-                  {i + 1}. {x.award.emoji} {x.award.title}
-                </button>
-              </li>
-            ))}
-            <li>
-              <button
-                onClick={() => {
-                  go({ award: total, step: 0 });
-                  setShowJump(false);
-                }}
-                className="min-h-12 w-full rounded-2xl bg-smoke/70 px-4 text-left"
-              >
-                🏆 Pantalla final
-              </button>
-            </li>
-          </ul>
+        </>
         )}
       </main>
 
+      {!onMap && (
       <footer className="safe-bottom shrink-0 px-4 pt-3">
         <div className="mx-auto grid max-w-lg grid-cols-2 gap-3">
           <button
@@ -201,6 +250,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
           </button>
         </div>
       </footer>
+      )}
     </div>
   );
 }

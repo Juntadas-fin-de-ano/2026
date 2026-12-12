@@ -5,8 +5,9 @@ export const DEFAULT_SETTINGS: Settings = {
   id: 1,
   voting_open: true,
   runoff_open: false,
-  show_award_index: 0,
+  show_award_index: -1,
   show_step: 0,
+  show_done: [],
 };
 
 export async function fetchCandidates(): Promise<Candidate[]> {
@@ -32,7 +33,7 @@ export async function fetchAwards(): Promise<Award[]> {
 export async function fetchSettings(): Promise<Settings> {
   const { data, error } = await getSupabase()
     .from("settings")
-    .select("id,voting_open,runoff_open,show_award_index,show_step")
+    .select("id,voting_open,runoff_open,show_award_index,show_step,show_done")
     .eq("id", 1)
     .maybeSingle();
   if (error) throw error;
