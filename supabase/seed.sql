@@ -25,7 +25,7 @@ insert into public.awards (title, description, emoji, sort_order, reason_mode) v
   ('Dominado del año',           null, '🦮', 4, 'none'),
   ('Bs As MVP',                  null, '🏙️', 5, 'none'),
   ('No resiste archivo del año', null, '🗄️', 6, 'none'),
-  ('Rabino del año',             null, '🇮🇱', 7, 'none'),
+  ('Rabino del año',             null, '✡️', 7, 'none'),
   ('Video del año',              null, '🎬', 8, 'video');
 
 update public.settings

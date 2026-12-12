@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, extend, useFrame, useThree, type ThreeElement } from "@react-three/fiber";
 import { Html, Sky } from "@react-three/drei";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import type { AwardResult } from "@/lib/results";
 import { Avatar } from "@/components/shared/Avatar";
-import { slotFor } from "./MapScene";
 
 extend({ Water });
 declare module "@react-three/fiber" {
@@ -1067,7 +1066,12 @@ export default function Island3D({
   leavingTo: number | null;
   onPick: (i: number) => void;
 }) {
+  // Los carteles van a un contenedor propio y fijo: si drei usa el de por defecto,
+  // cambia de destino tras el primer render y el primer cartel queda vacío.
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+  const portal = useMemo(() => ({ current: overlay as HTMLElement }), [overlay]);
   return (
+    <div className="relative h-full w-full">
     <Canvas
       shadows
       dpr={[1, 1.5]}
@@ -1101,7 +1105,6 @@ export default function Island3D({
         const p = placeAt(i);
         const y = padHeight(p);
         const isDone = done.includes(r.award.id);
-        const slot = slotFor(i);
         return (
           <group
             key={r.award.id}
@@ -1116,8 +1119,9 @@ export default function Island3D({
             <Building kind={p.kind} />
             {isDone ? <Beam /> : <Pulse />}
             <pointLight position={[0, 4, 4]} color="#ffb766" intensity={isDone ? 40 : 18} distance={16} />
-            {isDone && (
+            {isDone && overlay && (
             <Html
+              portal={portal}
               position={[0, p.kind === "mirador" ? 15.5 : p.kind === "cine" ? 12 : 10, 0]}
               center
               distanceFactor={36}
@@ -1130,9 +1134,8 @@ export default function Island3D({
                   e.stopPropagation();
                   onPick(i);
                 }}
-                className="relative flex cursor-pointer flex-col items-center rounded-2xl border-2 border-[#e9c46a] bg-[#1b140a]/85 px-5 py-2 text-center whitespace-nowrap shadow-[0_10px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm"
+                className="pointer-events-auto relative flex cursor-pointer flex-col items-center rounded-2xl border-2 border-[#e9c46a] bg-[#1b140a]/85 px-5 py-2 text-center whitespace-nowrap shadow-[0_10px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm"
               >
-                <span className="text-[15px] font-semibold tracking-[0.18em] text-[#f3dcae]/80 uppercase">{slot.place}</span>
                 <span className="font-display text-[30px] leading-tight text-gold italic">
                   {r.award.emoji} {r.award.title}
                 </span>
@@ -1154,5 +1157,7 @@ export default function Island3D({
       })}
       <CameraRig from={from} leavingTo={leavingTo} total={results.length} />
     </Canvas>
+      <div ref={setOverlay} className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+    </div>
   );
 }
