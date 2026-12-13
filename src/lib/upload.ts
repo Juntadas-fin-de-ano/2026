@@ -63,6 +63,23 @@ export function guessType(file: File): string {
   return "";
 }
 
+/**
+ * Tipo real del archivo, mirando el contenido: los stickers de WhatsApp son WebP, pero según
+ * cómo se guarden llegan sin extensión, como .bin o con otra equivocada.
+ */
+export async function detectType(file: File): Promise<string> {
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const text = String.fromCharCode(...head);
+  if (text.startsWith("RIFF") && text.slice(8) === "WEBP") return "image/webp";
+  if (text.startsWith("\x89PNG")) return "image/png";
+  if (text.startsWith("GIF8")) return "image/gif";
+  if (text.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (/\.was$/i.test(file.name)) {
+    throw new Error("es un sticker oficial de WhatsApp (.was) y los navegadores no lo abren; grabá la pantalla y subilo como video");
+  }
+  return guessType(file);
+}
+
 interface UploadOpts {
   purpose: "vote" | "candidate" | "recap" | "nominee";
   awardId?: string;

@@ -343,6 +343,7 @@ create table if not exists public.recap_photos (
 -- Sin policies a propósito: solo se lee y escribe por las API routes con ADMIN_KEY.
 alter table public.recap_photos enable row level security;
 alter table public.recap_photos add column if not exists caption text check (char_length(caption) <= 140);
+alter table public.recap_photos add column if not exists media_type text not null default 'image' check (media_type in ('image','video'));
 
 -- ---------- Realtime en settings ----------
 do $$

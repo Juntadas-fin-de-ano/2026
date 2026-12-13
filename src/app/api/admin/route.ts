@@ -27,7 +27,7 @@ type Body =
   | { action: "setRunoffOpen"; open: boolean }
   | { action: "cancelRunoff" }
   | { action: "deleteRunoffVoterVotes"; voterName: string }
-  | { action: "addRecapPhoto"; month: number; url: string; sort_order: number }
+  | { action: "addRecapPhoto"; month: number; media_type?: "image" | "video"; url: string; sort_order: number }
   | { action: "setRecapCaption"; id: string; caption: string }
   | { action: "orderRecapPhotos"; ids: string[] }
   | { action: "deleteRecapPhoto"; id: string }
@@ -191,10 +191,16 @@ export async function POST(req: Request) {
       break;
     case "addRecapPhoto":
       if (!Number.isInteger(body.month) || body.month < 1 || body.month > 12) return bad("Mes inválido.");
-      if (!/^https:\/\//.test(body.url ?? "")) return bad("Falta la foto.");
+      if (body.media_type && !["image", "video"].includes(body.media_type)) return bad("Tipo de archivo inválido.");
+      if (!/^https:\/\//.test(body.url ?? "")) return bad("Falta el archivo.");
       ({ error } = await sb
         .from("recap_photos")
-        .insert({ month: body.month, url: body.url, sort_order: Math.floor(body.sort_order) || 0 }));
+        .insert({
+          month: body.month,
+          media_type: body.media_type ?? "image",
+          url: body.url,
+          sort_order: Math.floor(body.sort_order) || 0,
+        }));
       break;
     case "setRecapCaption": {
       const caption = String(body.caption ?? "").replace(/\s+/g, " ").trim();

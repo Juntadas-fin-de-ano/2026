@@ -8,6 +8,7 @@ import { Water } from "three/examples/jsm/objects/Water.js";
 import type { AwardResult } from "@/lib/results";
 import { RECAP } from "@/lib/showFlow";
 import { Avatar } from "@/components/shared/Avatar";
+import { Islanders, type Ground } from "./Islanders";
 
 extend({ Water });
 declare module "@react-three/fiber" {
@@ -196,6 +197,26 @@ function rand(i: number, s: number) {
   return hash(i * 1.37 + s, s * 2.11 - i);
 }
 
+/** Los árboles dejan libres los edificios, la plaza, los caminos y algunos claros. */
+function treesGrowAt(x: number, z: number) {
+  if (PLACES.some((p) => Math.hypot(x - p.x, z - p.z) < 9)) return false;
+  if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < 11) return false;
+  if (pathDistance(x, z) < 2.6) return false;
+  return fbm(x * 0.06 + 5, z * 0.06 + 9, 3) >= 0.42;
+}
+
+/** Por dónde puede andar la gente. */
+const GROUND: Ground = {
+  height,
+  walkable: (x, z) => {
+    const y = height(x, z);
+    if (y < 0.5 || y > 10) return false;
+    if (PLACES.some((p) => Math.hypot(x - p.x, z - p.z) < 6.5)) return false;
+    if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < 6.5) return false;
+    return y < 1.6 || !treesGrowAt(x, z);
+  },
+};
+
 function Forest() {
   const { pines, broad, rocks } = useMemo(() => {
     const pines: THREE.Matrix4[] = [];
@@ -208,10 +229,7 @@ function Forest() {
       const z = (rand(i, 2) - 0.5) * 110;
       const y = height(x, z);
       if (y < 1.8 || y > 15) continue;
-      if (PLACES.some((p) => Math.hypot(x - p.x, z - p.z) < 9)) continue;
-      if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < 11) continue;
-      if (pathDistance(x, z) < 2.6) continue;
-      if (fbm(x * 0.06 + 5, z * 0.06 + 9, 3) < 0.42) continue; // claros
+      if (!treesGrowAt(x, z)) continue;
       const s = 0.8 + rand(i, 3) * 0.7;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand(i, 4) * Math.PI * 2);
       m.compose(new THREE.Vector3(x, y - 0.2, z), q, new THREE.Vector3(s, s * (0.9 + rand(i, 5) * 0.4), s));
@@ -1191,6 +1209,7 @@ function CameraRig({ from, leavingTo, total }: { from: number | null; leavingTo:
 
 export default function Island3D({
   results,
+  people,
   done,
   from,
   leavingTo,
@@ -1198,6 +1217,8 @@ export default function Island3D({
   onRecap,
 }: {
   results: AwardResult[];
+  /** Nombres de los que andan sueltos por la isla. */
+  people: string[];
   done: string[];
   from: number | null;
   leavingTo: number | null;
@@ -1302,6 +1323,7 @@ export default function Island3D({
           </group>
         );
       })}
+      <Islanders names={people} ground={GROUND} portal={portal} showNames={leavingTo == null && overlay != null} />
       <CameraRig from={from} leavingTo={leavingTo} total={results.length} />
     </Canvas>
       <div ref={setOverlay} className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />

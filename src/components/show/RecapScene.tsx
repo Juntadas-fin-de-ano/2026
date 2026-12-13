@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { MONTHS, type RecapSlide } from "@/lib/recap";
 import * as sfx from "@/lib/sfx";
+import { speak } from "@/lib/speech";
 
 /** Distancia entre meses en la línea (en vw): el anterior y el siguiente quedan cerca de los bordes. */
 const GAP = 39;
 const EASE = [0.3, 0.8, 0.2, 1] as const;
 
-/** El rewind del año: una foto por vez y abajo una línea de tiempo de punta a punta. */
+/** El rewind del año: una foto o video por vez y abajo una línea de tiempo de punta a punta. */
 export function RecapScene({ slides, step }: { slides: RecapSlide[]; step: number }) {
   const slide = slides[Math.min(step, slides.length - 1)];
   const month = slide?.month;
@@ -21,6 +22,26 @@ export function RecapScene({ slides, step }: { slides: RecapSlide[]; step: numbe
   useEffect(() => {
     sfx.whoosh(0.9);
   }, [month]);
+
+  // La descripción se lee en voz alta cuando la foto ya entró; al pasar de foto se corta.
+  const caption = slide?.caption;
+  const [readStep, setReadStep] = useState<number | null>(null);
+  useEffect(() => {
+    if (!caption) return;
+    let stop: (() => void) | undefined;
+    const done = () => setReadStep(step);
+    const t = setTimeout(() => {
+      stop = speak(caption, done);
+    }, 700);
+    // Por si el navegador nunca avisa que terminó de leer.
+    const limit = setTimeout(done, 3000 + caption.length * 110);
+    return () => {
+      setReadStep(null);
+      clearTimeout(t);
+      clearTimeout(limit);
+      stop?.();
+    };
+  }, [step, caption]);
 
   if (!slide) return null;
   const months = [...new Set(slides.map((s) => s.month))];
@@ -50,7 +71,9 @@ export function RecapScene({ slides, step }: { slides: RecapSlide[]; step: numbe
             transition={{ duration: 0.7, ease: EASE }}
             className="absolute inset-0 flex flex-col items-center justify-center gap-[2vh]"
           >
-            {slide.url ? (
+            {slide.url && slide.media_type === "video" ? (
+              <RecapVideo src={slide.url} quiet={!!caption && readStep !== step} />
+            ) : slide.url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={slide.url}
@@ -133,5 +156,42 @@ export function RecapScene({ slides, step }: { slides: RecapSlide[]; step: numbe
         </div>
       </div>
     </motion.div>
+  );
+}
+
+/** Se reproduce una vez, con sonido (bajito mientras se lee la descripción), y queda en el último cuadro. */
+function RecapVideo({ src, quiet }: { src: string; quiet: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const present = useIsPresent();
+
+  useEffect(() => {
+    if (ref.current) ref.current.volume = quiet ? 0.12 : 1;
+  }, [quiet]);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (!present) {
+      v.pause();
+      return;
+    }
+    v.play().catch((e: unknown) => {
+      // Sin permiso para el sonido: al menos que se vea.
+      if (!(e instanceof DOMException) || e.name !== "NotAllowedError") return;
+      v.muted = true;
+      v.play().catch(() => {});
+    });
+    return () => v.pause();
+  }, [present]);
+
+  return (
+    <video
+      ref={ref}
+      src={src}
+      playsInline
+      preload="auto"
+      className="min-h-0 max-w-full flex-1 rounded-[1.2vh] object-contain"
+      style={{ filter: "drop-shadow(0 2vh 4vh rgba(0,0,0,0.7))" }}
+    />
   );
 }

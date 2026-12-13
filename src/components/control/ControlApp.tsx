@@ -164,9 +164,19 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
               </div>
               <div className="font-display text-3xl italic text-gold">{MONTHS[slide.month - 1]}</div>
               <div className="text-lg font-semibold">
-                Foto {slide.index + 1} de {slide.count}
+                {slide.media_type === "video" ? "Video" : "Foto"} {slide.index + 1} de {slide.count}
               </div>
-              {slide.url && (
+              {slide.url && slide.media_type === "video" && (
+                <video
+                  key={slide.url}
+                  src={`${slide.url}#t=0.1`}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="mt-3 max-h-[26dvh] w-full rounded-xl object-contain"
+                />
+              )}
+              {slide.url && slide.media_type === "image" && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={slide.url} alt="" className="mt-3 max-h-[26dvh] w-full rounded-xl object-contain" />
               )}
@@ -318,5 +328,5 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
 }
 
 function slideLabel(s?: RecapSlide): string {
-  return s ? `${MONTHS[s.month - 1]}, foto ${s.index + 1} de ${s.count}` : "";
+  return s ? `${MONTHS[s.month - 1]}, ${s.media_type === "video" ? "video" : "foto"} ${s.index + 1} de ${s.count}` : "";
 }

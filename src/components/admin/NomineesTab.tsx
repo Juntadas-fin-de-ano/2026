@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { AllData, Award, Candidate, Nomination } from "@/lib/types";
 import { nominationsOf } from "@/lib/results";
 import { adminCall } from "@/lib/adminApi";
-import { compressImage, guessType, uploadToR2 } from "@/lib/upload";
+import { compressImage, detectType, uploadToR2 } from "@/lib/upload";
 
 interface Props {
   data: AllData;
@@ -21,7 +21,7 @@ export function NomineesTab({ data, ...rest }: Props) {
     <div className="space-y-3">
       <p className="text-sm text-muted">
         Subí cada video o sticker y elegí de quién es. Al votar, cada uno elige el que más le gustó y el voto suma para
-        esa persona. Un premio sin nominados no aparece en la votación.
+        esa persona. Los stickers de WhatsApp se suben tal cual, también los animados. Un premio sin nominados no aparece en la votación.
       </p>
       {awards.length === 0 && (
         <p className="text-muted">
@@ -57,11 +57,12 @@ function AwardNominees({
       const step = files.length > 1 ? `${i + 1} de ${files.length}` : "";
       setStatus(`Subiendo ${step}…`);
       try {
-        const type = guessType(file);
+        const type = await detectType(file);
         const video = type.startsWith("video/");
-        // Los WebP van sin tocar: así los stickers animados no pierden la animación.
+        // Los stickers (WebP) van sin tocar: así no pierden la animación ni la transparencia.
         const keep = video || type === "image/webp";
-        const blob = keep ? (file.type ? file : new Blob([file], { type })) : await compressImage(file);
+        const typed = file.type === type ? file : new File([file], file.name, { type });
+        const blob = keep ? typed : await compressImage(typed);
         if (/hei[cf]/i.test(blob.type)) throw new Error("es HEIC y este navegador no lo abre; pasala a JPG");
         const url = await uploadToR2(blob, {
           purpose: "nominee",
@@ -128,7 +129,7 @@ function AwardNominees({
           {status ?? (ownerName ? `+ Subir de ${ownerName}` : "+ Subir")}
           <input
             type="file"
-            accept="image/*,video/*"
+            accept="image/*,video/*,.webp,.was"
             multiple
             disabled={locked || !owner}
             className="sr-only"

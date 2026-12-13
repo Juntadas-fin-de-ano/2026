@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { RecapPhoto } from "@/lib/types";
 import { CAPTION_MAX, MONTHS, photosOf } from "@/lib/recap";
 import { adminCall } from "@/lib/adminApi";
-import { compressImage, uploadToR2 } from "@/lib/upload";
+import { compressImage, detectType, uploadToR2 } from "@/lib/upload";
 
 interface Props {
   photos: RecapPhoto[];
@@ -14,13 +14,14 @@ interface Props {
   busy: boolean;
 }
 
-/** Las fotos del rewind del año, mes por mes. */
+/** Las fotos y videos del rewind del año, mes por mes. */
 export function RecapTab({ photos, ...rest }: Props) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">
-        Se ven en la gala al tocar la fuente del medio de la isla. Con 3 o 4 por mes queda bien. Los meses sin fotos se
-        saltean. La descripción es opcional, se ve debajo de la foto y se guarda sola al salir del cuadro.
+        Se ven en la gala al tocar la fuente del medio de la isla. Con 3 o 4 por mes queda bien. Los meses vacíos se
+        saltean. También van videos (hasta 50 MB). La descripción es opcional: se ve debajo, se lee en voz alta y se
+        guarda sola al salir del cuadro.
       </p>
       {MONTHS.map((name, i) => (
         <MonthRow key={name} name={name} month={i + 1} photos={photosOf(photos, i + 1)} {...rest} />
@@ -40,10 +41,23 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
     for (const [i, file] of files.entries()) {
       setStatus(`Subiendo ${i + 1} de ${files.length}…`);
       try {
-        const blob = await compressImage(file);
+        const type = await detectType(file);
+        const video = type.startsWith("video/");
+        const typed = file.type === type ? file : new File([file], file.name, { type });
+        const blob = video ? typed : await compressImage(typed);
         if (/hei[cf]/i.test(blob.type)) throw new Error("es HEIC y este navegador no lo abre; pasala a JPG");
-        const url = await uploadToR2(blob, { purpose: "recap", adminKey });
-        await adminCall(adminKey, { action: "addRecapPhoto", month, url, sort_order: order++ });
+        const url = await uploadToR2(blob, {
+          purpose: "recap",
+          adminKey,
+          onProgress: (p) => setStatus(`Subiendo ${i + 1} de ${files.length}… ${Math.round(p * 100)}%`),
+        });
+        await adminCall(adminKey, {
+          action: "addRecapPhoto",
+          month,
+          media_type: video ? "video" : "image",
+          url,
+          sort_order: order++,
+        });
       } catch (e) {
         failed.push(`${file.name}: ${e instanceof Error ? e.message : "no se pudo subir"}`);
       }
@@ -64,15 +78,19 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
       <h2 className="mb-3 flex items-baseline justify-between font-display text-2xl italic text-gold">
         {name}
         <span className="font-sans text-sm text-muted not-italic">
-          {photos.length === 0 ? "sin fotos" : photos.length === 1 ? "1 foto" : `${photos.length} fotos`}
+          {photos.length === 0 ? "vacío" : photos.length}
         </span>
       </h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {photos.map((p, i) => (
           <li key={p.id} className="overflow-hidden rounded-2xl border border-gold/15 bg-ink/60">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.url} alt={`${name}, foto ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full object-contain" />
-            <CaptionField photo={p} label={`Descripción de ${name}, foto ${i + 1}`} reload={reload} adminKey={adminKey} />
+            {p.media_type === "video" ? (
+              <VideoPreview src={p.url} />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={p.url} alt={`${name}, foto ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full object-contain" />
+            )}
+            <CaptionField photo={p} label={`Descripción de ${name}, número ${i + 1}`} reload={reload} adminKey={adminKey} />
             <div className="flex">
               <button
                 aria-label="Mover antes"
@@ -83,9 +101,9 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
                 ←
               </button>
               <button
-                aria-label="Borrar foto"
+                aria-label="Borrar"
                 disabled={locked}
-                onClick={() => confirm(`¿Sacar esta foto de ${name}?`) && act({ action: "deleteRecapPhoto", id: p.id })}
+                onClick={() => confirm(`¿Sacar ${p.media_type === "video" ? "este video" : "esta foto"} de ${name}?`) && act({ action: "deleteRecapPhoto", id: p.id })}
                 className="min-h-11 flex-1 text-red-300 disabled:opacity-25"
               >
                 ✕
@@ -105,10 +123,10 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
           <label
             className={`flex h-full min-h-24 w-full cursor-pointer items-center justify-center rounded-2xl border border-dashed border-gold/40 p-2 text-center text-sm font-semibold text-gold ${locked ? "pointer-events-none opacity-60" : ""}`}
           >
-            {status ?? "+ Agregar fotos"}
+            {status ?? "+ Fotos o videos"}
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,video/*"
               multiple
               disabled={locked}
               className="sr-only"
@@ -122,6 +140,27 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
         </li>
       </ul>
     </section>
+  );
+}
+
+/** Avisa si este navegador no puede mostrar el video (pasa con algunos .mov de iPhone). */
+function VideoPreview({ src }: { src: string }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <>
+      <video
+        src={`${src}#t=0.1`}
+        controls
+        playsInline
+        preload="metadata"
+        className="aspect-[4/3] w-full bg-black object-contain"
+        onError={() => setBroken(true)}
+        onLoadedMetadata={(e) => setBroken(e.currentTarget.videoWidth === 0)}
+      />
+      {broken && (
+        <p className="px-2 pt-2 text-xs text-red-300">Este navegador no puede mostrarlo. Pasalo a MP4 (H.264) y subilo de nuevo.</p>
+      )}
+    </>
   );
 }
 

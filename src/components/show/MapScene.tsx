@@ -42,6 +42,7 @@ const Island3D = dynamic(() => import("./Island3D"), {
 
 export function MapScene({
   results,
+  people,
   done,
   from,
   onPick,
@@ -49,6 +50,8 @@ export function MapScene({
   onFinal,
 }: {
   results: AwardResult[];
+  /** Nombres de los que andan sueltos por la isla. */
+  people: string[];
   done: string[];
   /** Premio del que se viene (para volar de vuelta desde ahí), o null. */
   from: number | null;
@@ -81,7 +84,7 @@ export function MapScene({
       // Espera el vuelo de la cámara y recién al final se funde.
       exit={{ opacity: 0, transition: { duration: 0.35, delay: 1.0 } }}
     >
-      <Island3D results={results} done={done} from={from} leavingTo={leavingTo} onPick={onPick} onRecap={onRecap} />
+      <Island3D results={results} people={people} done={done} from={from} leavingTo={leavingTo} onPick={onPick} onRecap={onRecap} />
 
       {/* Oscurece un poco el cielo para que el título dorado se lea. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[24vh] bg-linear-to-b from-ink/85 via-ink/55 to-transparent" />

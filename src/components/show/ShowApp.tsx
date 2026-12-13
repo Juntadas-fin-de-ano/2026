@@ -14,6 +14,7 @@ import { DescriptionScene, DrumrollScene, FinalScene, IntroScene, NomineesScene,
 import { WhyScene } from "./WhyScene";
 import { MapScene } from "./MapScene";
 import { RecapScene } from "./RecapScene";
+import type { RecapSlide } from "@/lib/recap";
 
 export function ShowApp({ adminKey }: { adminKey: string }) {
   const { data, error, recap, pos, go, reload } = useShowState(adminKey);
@@ -126,6 +127,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
               <MapScene
                 key="map"
                 results={results}
+                people={data.candidates.map((c) => c.name)}
                 done={done}
                 from={trail.prev}
                 onPick={(i) => go({ award: i, step: 0 })}
@@ -143,7 +145,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
           <Preloader
             results={results}
             award={pos.award}
-            recapUrls={onMap ? recap.slice(0, 3).map((s) => s.url) : onRecap ? recap.slice(pos.step, pos.step + 5).map((s) => s.url) : []}
+            recapSlides={onMap ? recap.slice(0, 3) : onRecap ? recap.slice(pos.step + 1, pos.step + 5) : []}
           />
           {!final && !onMap && !onRecap && (
             <div className="pointer-events-none absolute right-[2vw] bottom-[1.5vh] text-[1.4vh] tracking-widest text-ivory/25">
@@ -236,17 +238,24 @@ function StartScreen({ onStart, position, fresh }: { onStart: () => void; positi
 function Preloader({
   results,
   award,
-  recapUrls,
+  recapSlides,
 }: {
   results: AwardResult[];
   award: number;
-  recapUrls: (string | null)[];
+  /** Lo que viene en el rewind. */
+  recapSlides: RecapSlide[];
 }) {
   const loaded = useRef(new Set<string>());
   const targets = [results[award], results[award + 1]].filter(Boolean) as AwardResult[];
 
-  const images: string[] = recapUrls.filter((u) => u != null);
+  const images: string[] = [];
   const videos: string[] = [];
+  recapSlides.forEach((s, i) => {
+    if (!s.url) return;
+    if (s.media_type === "image") images.push(s.url);
+    // Los videos pesan: solo el que está por venir.
+    else if (i === 0) videos.push(s.url);
+  });
   for (const r of targets) {
     for (const t of r.firstRoundTally) if (t.candidate.photo_url) images.push(t.candidate.photo_url);
     for (const o of r.nominees) if (o.nomination?.media_type === "image") images.push(o.nomination.media_url);

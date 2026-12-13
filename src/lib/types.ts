@@ -79,11 +79,12 @@ export interface Settings {
   show_done: string[];
 }
 
-/** Una foto del rewind del año. */
+/** Una foto o un video del rewind del año. */
 export interface RecapPhoto {
   id: string;
   /** 1..12 */
   month: number;
+  media_type: "image" | "video";
   url: string;
   /** Texto que se ve debajo de la foto (opcional). */
   caption: string | null;
