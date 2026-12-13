@@ -3,11 +3,17 @@
  * {x} es el nombre del bardeado. Van sin género, porque le pueden tocar a cualquiera.
  */
 
-const CRUSHES = ["Vale", "Cande", "Guille", "Gra"];
-const wow = (name: string) => `Pa, cómo está ${name}.`;
-const toldMe = (name: string) => `{x} me dijo que ${name} está divina.`;
-
-const GOSSIP = [...CRUSHES.map(wow), ...CRUSHES.map(toldMe)];
+/** Si la frase tiene respuesta fija, va segunda; si no, se contesta con una de REPLIES. */
+const GOSSIP: [string, string?][] = [
+  ["Pa, cómo está Vale.", "{x} me dijo que Vale está divina."],
+  ["Pa, cómo está Cande.", "{x} me dijo que Cande está divina."],
+  ["Pa, cómo está Guille.", "{x} me dijo que Guille está divina."],
+  ["Pa, cómo está Gra.", "{x} me dijo que Gra está divina."],
+  ["{x} me dijo que Vale está divina."],
+  ["{x} me dijo que Cande está divina."],
+  ["{x} me dijo que Guille está divina."],
+  ["{x} me dijo que Gra está divina."],
+];
 
 const OPENERS = [
   "Che, ¿{x} alguna vez pagó una ronda?",
@@ -42,8 +48,8 @@ const CLOSERS = [
 ];
 
 /** Saca al azar sin repetir hasta que se usaron todas. */
-function bag(all: string[]) {
-  let left: string[] = [];
+function bag<T>(all: T[]) {
+  let left: T[] = [];
   return () => {
     if (left.length === 0) left = [...all];
     return left.splice(Math.floor(Math.random() * left.length), 1)[0];
@@ -60,10 +66,8 @@ let turn = 0;
 /** Las frases de una charla, en orden: habla uno, contesta el otro y a veces remata el primero. */
 export function banter(victim: string): string[] {
   // Una y una: chusmerío, bardeo, chusmerío…
-  const first = turn++ % 2 === 0 ? gossip() : opener();
-  // «Pa, cómo está…» siempre termina mandando al frente al que no está.
-  const crush = CRUSHES.find((name) => first === wow(name));
-  const lines = [first, crush ? toldMe(crush) : reply()];
+  const [first, answer] = turn++ % 2 === 0 ? gossip() : [opener()];
+  const lines = [first, answer ?? reply()];
   if (Math.random() < 0.4) lines.push(closer());
   return lines.map((l) => l.replaceAll("{x}", victim));
 }
