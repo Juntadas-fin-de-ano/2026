@@ -29,7 +29,7 @@ type Body =
   | { action: "deleteRunoffVoterVotes"; voterName: string }
   | { action: "addRecapPhoto"; month: number; media_type?: "image" | "video"; url: string; sort_order: number }
   | { action: "setRecapCaption"; id: string; caption: string }
-  | { action: "orderRecapPhotos"; ids: string[] }
+  | { action: "orderRecapPhotos"; ids: string[]; /** Si alguna viene de otro mes. */ month?: number }
   | { action: "deleteRecapPhoto"; id: string }
   | {
       action: "addNomination";
@@ -231,9 +231,13 @@ export async function POST(req: Request) {
     case "orderNominations":
     case "orderRecapPhotos": {
       if (!Array.isArray(body.ids)) return bad("Falta el orden.");
+      const month = body.action === "orderRecapPhotos" ? body.month : undefined;
+      if (month !== undefined && (!Number.isInteger(month) || month < 1 || month > 12)) return bad("Mes inválido.");
       const table = body.action === "orderNominations" ? "nominations" : "recap_photos";
       const updates = await Promise.all(
-        body.ids.map((id, i) => sb.from(table).update({ sort_order: i }).eq("id", id)),
+        body.ids.map((id, i) =>
+          sb.from(table).update(month === undefined ? { sort_order: i } : { sort_order: i, month }).eq("id", id),
+        ),
       );
       error = updates.find((u) => u.error)?.error ?? null;
       break;
