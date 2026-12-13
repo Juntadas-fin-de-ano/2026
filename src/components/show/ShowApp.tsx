@@ -226,7 +226,7 @@ function StartScreen({ onStart, position, fresh }: { onStart: () => void; positi
         {fresh ? "Arranca desde el principio." : `Retomamos desde ${position}.`} Pantalla completa y sonido al tocar.
       </p>
       <p className="mt-[1vh] text-[1.8vh] text-ivory/35">
-        Mapa: clic en un lugar o 1–8 (0: rewind) · En un premio: Espacio / → / clic avanza, ← vuelve, M vuelve al mapa · F: pantalla completa
+        Mapa: clic en un lugar o 1–9 (0: rewind) · En un premio: Espacio / → / clic avanza, ← vuelve, M vuelve al mapa · F: pantalla completa
       </p>
     </div>
   );
@@ -249,6 +249,7 @@ function Preloader({
   const videos: string[] = [];
   for (const r of targets) {
     for (const t of r.firstRoundTally) if (t.candidate.photo_url) images.push(t.candidate.photo_url);
+    for (const o of r.nominees) if (o.nomination?.media_type === "image") images.push(o.nomination.media_url);
     for (const v of r.reasons) {
       if (!v.media_url) continue;
       if (v.content_type === "image") images.push(v.media_url);

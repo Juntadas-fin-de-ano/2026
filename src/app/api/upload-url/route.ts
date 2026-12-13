@@ -41,7 +41,12 @@ export async function POST(req: Request) {
   if (problem) return Response.json({ error: problem }, { status: 400 });
 
   let key: string;
-  if (body.purpose === "candidate" || body.purpose === "recap") {
+  if (body.purpose === "nominee") {
+    if (!isAdminKey(req.headers.get("x-admin-key"))) {
+      return Response.json({ error: "Clave de admin inválida." }, { status: 401 });
+    }
+    key = `nominees/${randomUUID()}.${extFor(contentType)}`;
+  } else if (body.purpose === "candidate" || body.purpose === "recap") {
     if (!isAdminKey(req.headers.get("x-admin-key"))) {
       return Response.json({ error: "Clave de admin inválida." }, { status: 401 });
     }

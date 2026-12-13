@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import type { AllData, Award, Candidate, Finalist, RunoffOption, Settings } from "./types";
+import type { AllData, Award, Candidate, Finalist, Nomination, RunoffNominee, RunoffOption, Settings } from "./types";
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 1,
@@ -23,7 +23,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
 export async function fetchAwards(): Promise<Award[]> {
   const { data, error } = await getSupabase()
     .from("awards")
-    .select("id,title,description,emoji,sort_order,reason_mode")
+    .select("id,title,description,emoji,sort_order,reason_mode,nominated")
     .order("sort_order")
     .order("title");
   if (error) throw error;
@@ -49,6 +49,22 @@ export async function fetchAllAdmin(adminKey: string): Promise<AllData> {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
   return json as AllData;
+}
+
+/** Videos y stickers nominados, de todos los premios. */
+export async function fetchNominations(): Promise<Nomination[]> {
+  const { data, error } = await getSupabase()
+    .from("nominations")
+    .select("id,award_id,candidate_id,media_type,media_url,sort_order,created_at");
+  if (error) throw error;
+  return (data ?? []) as Nomination[];
+}
+
+/** Nominados que pasaron a la segunda vuelta (vacío si no hay). */
+export async function fetchRunoffNominees(): Promise<RunoffNominee[]> {
+  const { data, error } = await getSupabase().from("runoff_nominees").select("award_id,nomination_id");
+  if (error) throw error;
+  return data ?? [];
 }
 
 /** Finalistas de la segunda vuelta (vacío si no hay). */

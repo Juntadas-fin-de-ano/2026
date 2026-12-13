@@ -1,7 +1,7 @@
 import { isAdminKey } from "@/lib/adminAuth";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { pickFinalists } from "@/lib/results";
-import type { Candidate, Vote } from "@/lib/types";
+import { optionsOf, pickFinalists } from "@/lib/results";
+import type { Award, Candidate, Nomination, Vote } from "@/lib/types";
 
 type Body =
   | { action: "setVotingOpen"; open: boolean }
@@ -19,6 +19,7 @@ type Body =
       emoji: string | null;
       sort_order: number;
       reason_mode?: string;
+      nominated?: boolean;
     }
   | { action: "deleteAward"; id: string }
   | { action: "startRunoff" }
@@ -27,7 +28,18 @@ type Body =
   | { action: "deleteRunoffVoterVotes"; voterName: string }
   | { action: "addRecapPhoto"; month: number; url: string; sort_order: number }
   | { action: "orderRecapPhotos"; ids: string[] }
-  | { action: "deleteRecapPhoto"; id: string };
+  | { action: "deleteRecapPhoto"; id: string }
+  | {
+      action: "addNomination";
+      award_id: string;
+      candidate_id: string;
+      media_type: string;
+      media_url: string;
+      sort_order: number;
+    }
+  | { action: "setNominationOwner"; id: string; candidate_id: string }
+  | { action: "orderNominations"; ids: string[] }
+  | { action: "deleteNomination"; id: string };
 
 function bad(msg: string, status = 400) {
   return Response.json({ error: msg }, { status });
@@ -97,6 +109,7 @@ export async function POST(req: Request) {
         reason_mode: ["none", "text", "video", "text_video"].includes(body.reason_mode ?? "")
           ? body.reason_mode
           : "none",
+        ...(typeof body.nominated === "boolean" ? { nominated: body.nominated } : {}),
       };
       ({ error } = body.id
         ? await sb.from("awards").update(row).eq("id", body.id)
@@ -108,30 +121,49 @@ export async function POST(req: Request) {
       break;
     case "startRunoff": {
       // Arma los finalistas de todos los premios con los votos de este momento.
-      const [votes, candidates, awards] = await Promise.all([
-        sb.from("votes").select("award_id,candidate_id"),
-        sb.from("candidates").select("id,name,photo_url,sort_order"),
-        sb.from("awards").select("id"),
+      const [votes, candidates, awards, nominations] = await Promise.all([
+        sb.from("votes").select("award_id,candidate_id,nomination_id"),
+        sb.from("candidates").select("id,name,photo_url,sort_order").order("sort_order").order("name"),
+        sb.from("awards").select("id,nominated"),
+        sb.from("nominations").select("id,award_id,candidate_id,media_type,media_url,sort_order,created_at"),
       ]);
-      error = votes.error ?? candidates.error ?? awards.error;
+      error = votes.error ?? candidates.error ?? awards.error ?? nominations.error;
       if (error) break;
-      const all = (candidates.data ?? []) as Candidate[];
-      const rows = (awards.data ?? []).flatMap((a) => {
-        const picked = pickFinalists(a.id, (votes.data ?? []) as Vote[], all);
+      const source = {
+        votes: (votes.data ?? []) as Vote[],
+        candidates: (candidates.data ?? []) as Candidate[],
+        nominations: (nominations.data ?? []) as Nomination[],
+      };
+      const rows = ((awards.data ?? []) as Award[]).flatMap((a) => {
+        const picked = pickFinalists(a, source);
         // Si votaron a uno solo, se le suma un rival al azar.
         if (picked.length === 1) {
-          const others = all.filter((c) => c.id !== picked[0].id);
+          const others = optionsOf(a, source).filter((o) => o.id !== picked[0].id);
           if (others.length > 0) picked.push(others[Math.floor(Math.random() * others.length)]);
         }
-        return picked.length >= 2 ? picked.map((c) => ({ award_id: a.id, candidate_id: c.id })) : [];
+        return picked.length >= 2 ? picked.map((option) => ({ award_id: a.id, option })) : [];
       });
       if (rows.length === 0) return bad("Todavía no hay votos para armar la segunda vuelta.");
       ({ error } = await sb.from("runoff_votes").delete().not("id", "is", null));
       if (error) break;
       ({ error } = await sb.from("runoff_finalists").delete().not("award_id", "is", null));
       if (error) break;
-      ({ error } = await sb.from("runoff_finalists").insert(rows));
+      ({ error } = await sb.from("runoff_nominees").delete().not("award_id", "is", null));
       if (error) break;
+      const people = rows.filter((r) => !r.option.nomination);
+      const nominees = rows.filter((r) => r.option.nomination);
+      if (people.length > 0) {
+        ({ error } = await sb
+          .from("runoff_finalists")
+          .insert(people.map((r) => ({ award_id: r.award_id, candidate_id: r.option.id }))));
+        if (error) break;
+      }
+      if (nominees.length > 0) {
+        ({ error } = await sb
+          .from("runoff_nominees")
+          .insert(nominees.map((r) => ({ award_id: r.award_id, nomination_id: r.option.id }))));
+        if (error) break;
+      }
       ({ error } = await sb
         .from("settings")
         .upsert({ id: 1, runoff_open: true, voting_open: false, updated_at: now }));
@@ -148,6 +180,8 @@ export async function POST(req: Request) {
       ({ error } = await sb.from("runoff_votes").delete().not("id", "is", null));
       if (error) break;
       ({ error } = await sb.from("runoff_finalists").delete().not("award_id", "is", null));
+      if (error) break;
+      ({ error } = await sb.from("runoff_nominees").delete().not("award_id", "is", null));
       break;
     case "deleteRunoffVoterVotes":
       if (!body.voterName) return bad("Falta el nombre.");
@@ -160,10 +194,32 @@ export async function POST(req: Request) {
         .from("recap_photos")
         .insert({ month: body.month, url: body.url, sort_order: Math.floor(body.sort_order) || 0 }));
       break;
+    case "addNomination":
+      if (body.media_type !== "image" && body.media_type !== "video") return bad("Tipo de archivo inválido.");
+      if (!/^https:\/\//.test(body.media_url ?? "")) return bad("Falta el archivo.");
+      ({ error } = await sb.from("nominations").insert({
+        award_id: body.award_id,
+        candidate_id: body.candidate_id,
+        media_type: body.media_type,
+        media_url: body.media_url,
+        sort_order: Math.floor(body.sort_order) || 0,
+      }));
+      break;
+    case "setNominationOwner":
+      ({ error } = await sb.from("nominations").update({ candidate_id: body.candidate_id }).eq("id", body.id));
+      if (error) break;
+      // Los votos que ya tenga pasan al nuevo dueño.
+      ({ error } = await sb.from("votes").update({ candidate_id: body.candidate_id }).eq("nomination_id", body.id));
+      break;
+    case "deleteNomination":
+      ({ error } = await sb.from("nominations").delete().eq("id", body.id));
+      break;
+    case "orderNominations":
     case "orderRecapPhotos": {
       if (!Array.isArray(body.ids)) return bad("Falta el orden.");
+      const table = body.action === "orderNominations" ? "nominations" : "recap_photos";
       const updates = await Promise.all(
-        body.ids.map((id, i) => sb.from("recap_photos").update({ sort_order: i }).eq("id", id)),
+        body.ids.map((id, i) => sb.from(table).update({ sort_order: i }).eq("id", id)),
       );
       error = updates.find((u) => u.error)?.error ?? null;
       break;

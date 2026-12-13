@@ -8,6 +8,7 @@ import type { Candidate } from "@/lib/types";
 import * as sfx from "@/lib/sfx";
 import { speak } from "@/lib/speech";
 import { Avatar } from "@/components/shared/Avatar";
+import { NominatedScene } from "./NominatedScene";
 
 const GOLD = ["#e9c46a", "#fbe7a8", "#a8792a", "#fff4cf", "#f6eedb"];
 
@@ -148,7 +149,15 @@ export function IntroScene({ result, index, total }: { result: AwardResult; inde
 /* ================= b) Nominados ================= */
 
 export function NomineesScene({ result }: { result: AwardResult }) {
-  const nominees = result.firstRoundTally.map((t) => t.candidate);
+  return result.award.nominated && result.nominees.length > 0 ? (
+    <NominatedScene nominees={result.nominees} />
+  ) : (
+    <PeopleScene result={result} />
+  );
+}
+
+function PeopleScene({ result }: { result: AwardResult }) {
+  const nominees = result.nominees.map((t) => t.candidate);
   const [active, setActive] = useState(-1);
   const n = nominees.length;
 

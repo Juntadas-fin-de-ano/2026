@@ -151,6 +151,7 @@ function ReasonItem({
     case "text":
       return <QuoteItem vote={vote} onEnd={onEnd} single={single} aloud={aloud} />;
     case "image":
+      if (vote.nomination_id) return <StickerItem vote={vote} onEnd={onEnd} single={single} />;
       return <ImageItem vote={vote} onEnd={onEnd} single={single} />;
     case "video":
       return <VideoItem vote={vote} onEnd={onEnd} />;
@@ -243,6 +244,24 @@ function ImageItem({ vote, onEnd, single }: { vote: Vote; onEnd: () => void; sin
         initial={{ scale: 1, x: "-1.5%", y: "1%" }}
         animate={{ scale: 1.14, x: "1.5%", y: "-1%" }}
         transition={{ duration: single ? 20 : 8, ease: "linear" }}
+      />
+      <Caption vote={vote} />
+    </div>
+  );
+}
+
+/** El sticker ganador: entero, centrado y sin estirar de más. */
+function StickerItem({ vote, onEnd, single }: { vote: Vote; onEnd: () => void; single: boolean }) {
+  useTimer(7500, onEnd, single);
+  return (
+    <div className="tv-safe flex h-full flex-col items-center justify-center pt-[16vh]">
+      <motion.img
+        src={vote.media_url!}
+        alt=""
+        className="h-[58vh] max-w-[85vw] object-contain drop-shadow-[0_0_6vh_rgba(233,196,106,0.35)]"
+        initial={{ scale: 0, rotate: -25 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={{ type: "spring", stiffness: 140, damping: 11, delay: 0.3 }}
       />
       <Caption vote={vote} />
     </div>

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { ContentType, ReasonMode } from "@/lib/types";
-import { uploadToR2 } from "@/lib/upload";
+import { guessType, uploadToR2 } from "@/lib/upload";
 import { MAX_VIDEO_BYTES, VIDEO_TYPES } from "@/lib/limits";
 
 export interface Reason {
@@ -45,15 +45,6 @@ export function reasonComplete(r: Reason, mode: ReasonMode): boolean {
 }
 
 const TEXT_MAX = 280;
-
-function guessType(file: File): string {
-  if (file.type) return file.type;
-  const ext = file.name.split(".").pop()?.toLowerCase();
-  if (ext === "mov") return "video/quicktime";
-  if (ext === "mp4" || ext === "m4v") return "video/mp4";
-  if (ext === "webm") return "video/webm";
-  return "";
-}
 
 interface Props {
   awardId: string;

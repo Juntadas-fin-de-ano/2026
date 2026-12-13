@@ -2,19 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Award, Candidate } from "@/lib/types";
-import { fetchAwards, fetchCandidates, fetchSettings, fetchVoters } from "@/lib/data";
+import { askMode, type Award, type Candidate, type Nomination } from "@/lib/types";
+import { nominationsOf } from "@/lib/results";
+import { fetchAwards, fetchCandidates, fetchNominations, fetchSettings, fetchVoters } from "@/lib/data";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 import { EMPTY_REASON, ReasonPicker, reasonComplete, reasonIcon, reasonToRow, type Reason } from "./ReasonPicker";
 import { Closed, NamePicker, Sent } from "./common";
+import { NomineePicker } from "./NomineePicker";
 import { RunoffApp } from "./RunoffApp";
 
 const DRAFT_KEY = "premios2026-draft";
 
 interface Pick {
   candidateId: string;
+  /** El video o sticker elegido, en los premios con nominados. */
+  nominationId?: string;
   reason: Reason;
 }
 
@@ -27,6 +31,21 @@ interface Draft {
 
 const EMPTY_DRAFT: Draft = { voterName: "", stage: -1, picks: {} };
 
+/** Saca del borrador lo que ya no vale: premios que cambiaron de modo o nominados que se borraron. */
+function validPicks(picks: Record<string, Pick>, awards: Award[], nominations: Nomination[]): Record<string, Pick> {
+  return Object.fromEntries(
+    awards.flatMap((a) => {
+      const p = picks[a.id];
+      const ok =
+        p &&
+        (a.nominated
+          ? nominations.some((n) => n.id === p.nominationId && n.award_id === a.id && n.candidate_id === p.candidateId)
+          : !p.nominationId);
+      return ok ? [[a.id, p]] : [];
+    }),
+  );
+}
+
 type Phase = "loading" | "error" | "closed" | "runoff" | "voting" | "sending" | "sent";
 
 export function VoteApp() {
@@ -34,6 +53,7 @@ export function VoteApp() {
   const [errorMsg, setErrorMsg] = useState("");
   const [awards, setAwards] = useState<Award[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [nominations, setNominations] = useState<Nomination[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [voters, setVoters] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -43,10 +63,11 @@ export function VoteApp() {
     let cancelled = false;
     (async () => {
       try {
-        const [settings, a, c, done] = await Promise.all([
+        const [settings, allAwards, c, noms, done] = await Promise.all([
           fetchSettings(),
           fetchAwards(),
           fetchCandidates(),
+          fetchNominations(),
           fetchVoters().catch(() => [] as string[]),
         ]);
         if (cancelled) return;
@@ -54,7 +75,10 @@ export function VoteApp() {
           setPhase("runoff");
           return;
         }
+        // Un premio con nominados sin cargar no se puede votar: no se muestra.
+        const a = allAwards.filter((x) => !x.nominated || noms.some((n) => n.award_id === x.id));
         setAwards(a);
+        setNominations(noms);
         setCandidates(c);
         setVoters(done);
         try {
@@ -66,6 +90,7 @@ export function VoteApp() {
               ...EMPTY_DRAFT,
               ...d,
               voterName: known ? d.voterName : "",
+              picks: validPicks(d.picks ?? {}, a, noms),
               stage: known ? Math.min(d.stage ?? -1, a.length) : -1,
             });
           }
@@ -108,8 +133,9 @@ export function VoteApp() {
         .map((a) => ({
           award_id: a.id,
           candidate_id: draft.picks[a.id].candidateId,
+          nomination_id: draft.picks[a.id].nominationId ?? null,
           voter_name: name,
-          ...reasonToRow(draft.picks[a.id].reason, a.reason_mode),
+          ...reasonToRow(draft.picks[a.id].reason, askMode(a)),
         }));
       const { error } = await getSupabase().from("votes").insert(rows);
       if (error) {
@@ -122,6 +148,11 @@ export function VoteApp() {
         }
         if (error.message?.includes("votar a vos mismo")) {
           alert("No te podés votar a vos mismo. Revisá tu boleta. 😏");
+          setPhase("voting");
+          return;
+        }
+        if (error.message?.includes("no está disponible")) {
+          alert("Cambiaron los nominados mientras votabas. Recargá la página y revisá tu boleta.");
           setPhase("voting");
           return;
         }
@@ -180,10 +211,10 @@ export function VoteApp() {
                 name={draft.voterName}
                 onName={(voterName) =>
                   setDraft((d) => {
-                    // Si ya había elegido a esta persona en algún premio, se borra: no vale votarse.
+                    // Si ya había elegido a esta persona en algún premio, se borra: no vale votarse (salvo con nominados).
                     const meId = candidates.find((c) => c.name === voterName)?.id;
                     const picks = Object.fromEntries(
-                      Object.entries(d.picks).filter(([, p]) => p.candidateId !== meId),
+                      Object.entries(d.picks).filter(([, p]) => p.nominationId || p.candidateId !== meId),
                     );
                     return { ...d, voterName, picks };
                   })
@@ -197,10 +228,14 @@ export function VoteApp() {
               <AwardStep
                 award={award}
                 candidates={candidates}
+                nominations={nominationsOf(award.id, nominations)}
                 selfId={selfId}
                 pick={pick}
                 onPick={(candidateId) =>
                   setPick(award.id, { candidateId, reason: pick?.reason ?? EMPTY_REASON })
+                }
+                onNominee={(n) =>
+                  setPick(award.id, { candidateId: n.candidate_id, nominationId: n.id, reason: EMPTY_REASON })
                 }
                 onReason={(reason) => pick && setPick(award.id, { ...pick, reason })}
                 onUploadingChange={setUploading}
@@ -248,15 +283,17 @@ export function VoteApp() {
           {award && (
             <button
               type="button"
-              disabled={!pick || uploading || !reasonComplete(pick.reason, award.reason_mode)}
+              disabled={!pick || uploading || !reasonComplete(pick.reason, askMode(award))}
               onClick={() => goTo(stage + 1)}
               className="btn-gold min-h-14 flex-1 rounded-full text-lg font-bold"
             >
               {uploading
                 ? "Subiendo…"
                 : !pick
-                  ? "Elegí a alguien"
-                  : !reasonComplete(pick.reason, award.reason_mode)
+                  ? award.nominated
+                    ? "Elegí uno"
+                    : "Elegí a alguien"
+                  : !reasonComplete(pick.reason, askMode(award))
                     ? award.reason_mode === "text"
                       ? "Falta la frase"
                       : award.reason_mode === "video"
@@ -271,7 +308,7 @@ export function VoteApp() {
               disabled={
                 phase === "sending" ||
                 Object.keys(draft.picks).length === 0 ||
-                awards.some((a) => draft.picks[a.id] && !reasonComplete(draft.picks[a.id].reason, a.reason_mode))
+                awards.some((a) => draft.picks[a.id] && !reasonComplete(draft.picks[a.id].reason, askMode(a)))
               }
               onClick={submit}
               className="btn-gold min-h-14 flex-1 rounded-full text-lg font-bold"
@@ -355,17 +392,21 @@ function Welcome({
 function AwardStep({
   award,
   candidates,
+  nominations,
   selfId,
   pick,
   onPick,
+  onNominee,
   onReason,
   onUploadingChange,
 }: {
   award: Award;
   candidates: Candidate[];
+  nominations: Nomination[];
   selfId: string | undefined;
   pick: Pick | undefined;
   onPick: (id: string) => void;
+  onNominee: (n: Nomination) => void;
   onReason: (r: Reason) => void;
   onUploadingChange: (b: boolean) => void;
 }) {
@@ -389,6 +430,14 @@ function AwardStep({
         {award.description && <p className="mx-auto mt-2 max-w-md text-ivory/70">{award.description}</p>}
       </div>
 
+      {award.nominated ? (
+        <NomineePicker
+          nominations={nominations}
+          candidates={candidates}
+          selectedId={pick?.nominationId}
+          onPick={onNominee}
+        />
+      ) : (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {candidates.map((c) => {
           const selected = pick?.candidateId === c.id;
@@ -432,8 +481,9 @@ function AwardStep({
           );
         })}
       </div>
+      )}
 
-      {pick && award.reason_mode !== "none" && (
+      {pick && askMode(award) !== "none" && (
         <motion.div
           ref={reasonRef}
           initial={{ opacity: 0, y: 20 }}
@@ -442,7 +492,7 @@ function AwardStep({
         >
           <ReasonPicker
             awardId={award.id}
-            mode={award.reason_mode}
+            mode={askMode(award)}
             value={pick.reason}
             onChange={onReason}
             onUploadingChange={onUploadingChange}
@@ -498,9 +548,9 @@ function Summary({
                     {c ? c.name : "Sin votar"}
                   </div>
                 </div>
-                {p && a.reason_mode !== "none" && (
+                {p && askMode(a) !== "none" && (
                   <span className="text-xl" aria-hidden>
-                    {reasonComplete(p.reason, a.reason_mode) ? reasonIcon(p.reason, a.reason_mode) : "⚠️"}
+                    {reasonComplete(p.reason, askMode(a)) ? reasonIcon(p.reason, askMode(a)) : "⚠️"}
                   </span>
                 )}
               </button>

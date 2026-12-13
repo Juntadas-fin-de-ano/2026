@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Award, Candidate, Finalist, RunoffOption } from "@/lib/types";
+import type { Award, Candidate, Finalist, Nomination, RunoffNominee, RunoffOption } from "@/lib/types";
 import {
   fetchAwards,
   fetchCandidates,
   fetchFinalists,
+  fetchNominations,
+  fetchRunoffNominees,
   fetchRunoffOptions,
   fetchSettings,
   fetchVoters,
@@ -15,7 +17,9 @@ import { prettyHost } from "@/lib/media";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
+import { nominationsOf } from "@/lib/results";
 import { Closed, NamePicker, Sent } from "./common";
+import { NomineePicker } from "./NomineePicker";
 
 const DRAFT_KEY = "premios2026-runoff-draft-v2";
 
@@ -29,6 +33,8 @@ interface Pick {
   candidateId: string;
   /** La frase/video elegida; null si el finalista no tenía ninguna. */
   voteId: string | null;
+  /** El video o sticker elegido, en los premios con nominados. */
+  nominationId?: string;
 }
 
 const EMPTY_DRAFT: Draft = { voterName: "", stage: "who", picks: {} };
@@ -38,6 +44,8 @@ type Phase = "loading" | "error" | "closed" | "voting" | "sending" | "sent";
 interface RunoffAward {
   award: Award;
   finalists: { candidate: Candidate; options: RunoffOption[] }[];
+  /** Solo en los premios con nominados (ahí finalists está vacío). */
+  nominees: Nomination[];
 }
 
 /**
@@ -56,24 +64,27 @@ export function RunoffApp() {
     let cancelled = false;
     (async () => {
       try {
-        const [settings, awards, c, finalists, options, done] = await Promise.all([
+        const [settings, awards, c, finalists, options, noms, runoffNoms, done] = await Promise.all([
           fetchSettings(),
           fetchAwards(),
           fetchCandidates(),
           fetchFinalists(),
           fetchRunoffOptions(),
+          fetchNominations(),
+          fetchRunoffNominees(),
           fetchVoters(2).catch(() => [] as string[]),
         ]);
         if (cancelled) return;
         setCandidates(c);
         setVoters(done);
-        setItems(buildItems(awards, c, finalists, options));
+        const built = buildItems(awards, c, finalists, options, noms, runoffNoms);
+        setItems(built);
         try {
           const saved = localStorage.getItem(DRAFT_KEY);
           if (saved) {
             const d = JSON.parse(saved) as Draft;
             const known = c.some((x) => x.name === d.voterName) && !done.includes(d.voterName);
-            setDraft(known ? { ...EMPTY_DRAFT, ...d } : EMPTY_DRAFT);
+            setDraft(known ? { ...EMPTY_DRAFT, ...d, picks: validPicks(d.picks ?? {}, built) } : EMPTY_DRAFT);
           }
         } catch {}
         setPhase(settings.runoff_open ? "voting" : "closed");
@@ -109,6 +120,7 @@ export function RunoffApp() {
         award_id: it.award.id,
         candidate_id: draft.picks[it.award.id].candidateId,
         vote_id: draft.picks[it.award.id].voteId,
+        nomination_id: draft.picks[it.award.id].nominationId ?? null,
         voter_name: name,
       }));
       const { error } = await getSupabase().from("runoff_votes").insert(rows);
@@ -125,8 +137,8 @@ export function RunoffApp() {
           setPhase("voting");
           return;
         }
-        if (error.message?.includes("no corresponde")) {
-          alert("Alguna frase o video ya no está disponible. Recargá la página y elegí de nuevo.");
+        if (error.message?.includes("no corresponde") || error.message?.includes("no está en la segunda vuelta")) {
+          alert("Algo de lo que elegiste ya no está disponible. Recargá la página y elegí de nuevo.");
           setPhase("voting");
           return;
         }
@@ -195,7 +207,7 @@ export function RunoffApp() {
                       setDraft((d) => ({
                         ...d,
                         voterName,
-                        picks: Object.fromEntries(Object.entries(d.picks).filter(([, p]) => p.candidateId !== meId)),
+                        picks: Object.fromEntries(Object.entries(d.picks).filter(([, p]) => p.nominationId || p.candidateId !== meId)),
                       }));
                     }}
                     voters={voters}
@@ -212,7 +224,29 @@ export function RunoffApp() {
                   {draft.voterName}, elegí uno por premio. Si hay frases o videos, el que elijas suma para su candidato.
                 </p>
                 <div className="space-y-6">
-                  {items.map((it) => (
+                  {items.map((it) =>
+                    it.award.nominated ? (
+                      <section key={it.award.id} className="gold-border rounded-3xl p-4">
+                        <div className="mb-4 flex items-center gap-3">
+                          <span className="text-4xl">{it.award.emoji ?? "🏆"}</span>
+                          <h3 className="font-display text-2xl leading-tight italic text-gold">{it.award.title}</h3>
+                        </div>
+                        <NomineePicker
+                          nominations={it.nominees}
+                          candidates={candidates}
+                          selectedId={draft.picks[it.award.id]?.nominationId}
+                          onPick={(n) =>
+                            setDraft((d) => ({
+                              ...d,
+                              picks: {
+                                ...d.picks,
+                                [it.award.id]: { candidateId: n.candidate_id, voteId: null, nominationId: n.id },
+                              },
+                            }))
+                          }
+                        />
+                      </section>
+                    ) : (
                     <RunoffCard
                       key={it.award.id}
                       item={it}
@@ -220,7 +254,8 @@ export function RunoffApp() {
                       picked={draft.picks[it.award.id]}
                       onPick={(p) => setDraft((d) => ({ ...d, picks: { ...d.picks, [it.award.id]: p } }))}
                     />
-                  ))}
+                    ),
+                  )}
                 </div>
               </div>
             )}
@@ -274,7 +309,10 @@ function buildItems(
   candidates: Candidate[],
   finalists: Finalist[],
   options: RunoffOption[],
+  nominations: Nomination[],
+  runoffNominees: RunoffNominee[],
 ): RunoffAward[] {
+  const inRunoff = new Set(runoffNominees.map((r) => r.nomination_id));
   return awards
     .map((award) => {
       const ids = new Set(finalists.filter((f) => f.award_id === award.id).map((f) => f.candidate_id));
@@ -286,9 +324,25 @@ function buildItems(
             candidate,
             options: options.filter((o) => o.award_id === award.id && o.candidate_id === candidate.id),
           })),
+        nominees: nominationsOf(award.id, nominations).filter((n) => inRunoff.has(n.id)),
       };
     })
-    .filter((it) => it.finalists.length > 0);
+    .filter((it) => it.finalists.length > 0 || it.nominees.length > 0);
+}
+
+/** Saca del borrador lo que ya no está en la boleta (por ejemplo, si se rearmó la segunda vuelta). */
+function validPicks(picks: Record<string, Pick>, items: RunoffAward[]): Record<string, Pick> {
+  return Object.fromEntries(
+    items.flatMap((it) => {
+      const p = picks[it.award.id];
+      if (!p) return [];
+      const f = it.finalists.find((x) => x.candidate.id === p.candidateId);
+      const ok = it.award.nominated
+        ? it.nominees.some((n) => n.id === p.nominationId)
+        : !!f && (p.voteId ? f.options.some((o) => o.id === p.voteId) : f.options.length === 0);
+      return ok ? [[it.award.id, p]] : [];
+    }),
+  );
 }
 
 function RunoffCard({

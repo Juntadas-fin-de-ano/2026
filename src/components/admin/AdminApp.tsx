@@ -4,21 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { REASON_MODE_LABELS, type AllData, type Award, type Candidate, type ReasonMode, type Vote } from "@/lib/types";
 import { fetchAllAdmin } from "@/lib/data";
 import { adminCall } from "@/lib/adminApi";
-import { computeAwardResult, pickFinalists } from "@/lib/results";
+import { computeAwardResult, finalistsOf, pickFinalists, type Option } from "@/lib/results";
 import { compressImage, uploadToR2 } from "@/lib/upload";
 import { linkKind, prettyHost, youtubeId } from "@/lib/media";
 import { RECAP, STEP_LABELS, stepName } from "@/lib/showFlow";
+import { NomineesTab } from "./NomineesTab";
 import { RecapTab } from "./RecapTab";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 
-type Tab = "votantes" | "votos" | "candidatos" | "premios" | "rewind" | "gala";
+type Tab = "votantes" | "votos" | "candidatos" | "premios" | "nominados" | "rewind" | "gala";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "votantes", label: "Votantes" },
   { id: "votos", label: "Votos" },
   { id: "candidatos", label: "Candidatos" },
   { id: "premios", label: "Premios" },
+  { id: "nominados", label: "Nominados" },
   { id: "rewind", label: "Rewind" },
   { id: "gala", label: "Gala" },
 ];
@@ -118,12 +120,16 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
           <CandidatesTab candidates={data.candidates} act={act} adminKey={adminKey} busy={busy} />
         )}
         {tab === "premios" && <AwardsTab awards={data.awards} act={act} busy={busy} />}
+        {tab === "nominados" && <NomineesTab data={data} act={act} reload={reload} adminKey={adminKey} busy={busy} />}
         {tab === "rewind" && <RecapTab photos={data.recapPhotos} act={act} reload={reload} adminKey={adminKey} busy={busy} />}
         {tab === "gala" && <GalaTab data={data} act={act} adminKey={adminKey} />}
       </main>
     </div>
   );
 }
+
+/** ¿Hay una segunda vuelta armada? */
+const inRunoff = (d: AllData) => d.finalists.length > 0 || d.runoffNominees.length > 0;
 
 type Act = (body: Record<string, unknown>) => Promise<void>;
 
@@ -223,7 +229,7 @@ function VotersTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean
         )}
       </section>
 
-      {data.finalists.length > 0 && <RunoffVoters data={data} act={act} busy={busy} />}
+      {inRunoff(data) && <RunoffVoters data={data} act={act} busy={busy} />}
     </div>
   );
 }
@@ -299,11 +305,11 @@ function VotesTab({ data, act, busy }: { data: AllData; act: Act; busy: boolean 
 
 function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; act: Act; busy: boolean }) {
   const [open, setOpen] = useState(false);
-  const result = computeAwardResult(award, data.votes, data.candidates, data.finalists, data.runoffVotes);
+  const result = computeAwardResult(award, data);
   const votes = data.votes.filter((v) => v.award_id === award.id);
   const byId = new Map(data.candidates.map((c) => [c.id, c]));
   const max = result.firstRoundTally[0]?.count ?? 1;
-  const finalistIds = new Set(data.finalists.filter((f) => f.award_id === award.id).map((f) => f.candidate_id));
+  const finalistIds = new Set(finalistsOf(award, data).map((o) => o.id));
   const runoff = data.runoffVotes.filter((v) => v.award_id === award.id);
   const runoffMax = result.round === 2 ? (result.tally[0]?.count ?? 1) : 1;
   const withContent = votes.filter((v) => v.content_type !== "none");
@@ -325,8 +331,8 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
         <div className="mb-4 space-y-1.5 rounded-2xl bg-gold/10 p-3">
           <div className="text-xs font-semibold uppercase tracking-widest text-gold">⚔️ Segunda vuelta</div>
           {result.tally.map((t) => (
-            <div key={t.candidate.id} className="flex items-center gap-2 text-sm">
-              <span className="w-24 shrink-0 truncate sm:w-32">{t.candidate.name}</span>
+            <div key={t.id} className="flex items-center gap-2 text-sm">
+              <span className="w-24 shrink-0 truncate sm:w-32">{t.label}</span>
               <div className="h-5 flex-1 overflow-hidden rounded-full bg-smoke">
                 <div className="btn-gold h-full rounded-full" style={{ width: `${(t.count / runoffMax) * 100}%` }} />
               </div>
@@ -341,10 +347,10 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
         )}
         {result.firstRoundTally.length === 0 && <p className="text-sm text-muted">Nadie votó todavía.</p>}
         {result.firstRoundTally.map((t) => (
-          <div key={t.candidate.id} className="flex items-center gap-2 text-sm">
+          <div key={t.id} className="flex items-center gap-2 text-sm">
             <span className="w-24 shrink-0 truncate sm:w-32">
-              {t.candidate.name}
-              {finalistIds.has(t.candidate.id) && " ⚔️"}
+              {t.label}
+              {finalistIds.has(t.id) && " ⚔️"}
             </span>
             <div className="h-5 flex-1 overflow-hidden rounded-full bg-smoke">
               <div className="btn-gold h-full rounded-full" style={{ width: `${(t.count / max) * 100}%` }} />
@@ -383,26 +389,19 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
 
 /* ---------------- Segunda vuelta ---------------- */
 
-const versus = (cs: Candidate[]) =>
-  cs.length === 1 ? `${cs[0].name} vs 🎲 alguien al azar` : cs.map((c) => c.name).join(" vs ");
+const versus = (os: Option[]) =>
+  os.length === 1 ? `${os[0].label} vs 🎲 otro al azar` : os.map((o) => o.label).join(" vs ");
 
 function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
-  const byId = new Map(data.candidates.map((c) => [c.id, c]));
-  const active = data.finalists.length > 0;
+  const active = inRunoff(data);
 
   // Vista previa con los votos de este momento (lo mismo que calcula el servidor).
   const preview = data.awards
-    .map((a) => ({ award: a, finalists: pickFinalists(a.id, data.votes, data.candidates) }))
+    .map((a) => ({ award: a, finalists: pickFinalists(a, data) }))
     .filter((p) => p.finalists.length > 0);
 
   const current = data.awards
-    .map((a) => ({
-      award: a,
-      finalists: data.finalists
-        .filter((f) => f.award_id === a.id)
-        .map((f) => byId.get(f.candidate_id))
-        .filter((c): c is Candidate => !!c),
-    }))
+    .map((a) => ({ award: a, finalists: finalistsOf(a, data) }))
     .filter((p) => p.finalists.length > 0);
 
   const runoffVoters = new Set(data.runoffVotes.map((v) => v.voter_name)).size;
@@ -438,7 +437,7 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
         <>
           <p className="mb-3 text-sm text-ivory/80">
             Todos vuelven a votar, pero solo entre los 2 más votados de cada premio (o más, si hay empate en el
-            segundo puesto). Si en un premio votaron a uno solo, se le suma un rival al azar. En vez de elegir al candidato, cada uno elige la mejor frase o video que mandaron para los finalistas, y eso suma para su candidato. En la gala, el &quot;¿Por qué ganó?&quot; muestra la más elegida.
+            segundo puesto). Si en un premio votaron a uno solo, se le suma un rival al azar. En vez de elegir al candidato, cada uno elige la mejor frase o video que mandaron para los finalistas, y eso suma para su candidato. En la gala, el &quot;¿Por qué ganó?&quot; muestra la más elegida. En los premios con nominados (Video y Sticker) pasan los 2 videos o stickers más votados.
           </p>
           {preview.length > 0 && (
             <ul className="mb-3 space-y-1 text-sm">
@@ -464,7 +463,7 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
                 <span className="text-muted">
                   {p.award.emoji} {p.award.title}:
                 </span>{" "}
-                <b>{p.finalists.map((c) => c.name).join(" vs ")}</b>
+                <b>{versus(p.finalists)}</b>
               </li>
             ))}
           </ul>
@@ -739,14 +738,20 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
     description: award.description ?? "",
     emoji: award.emoji ?? "",
     sort_order: award.sort_order,
-    reason_mode: award.reason_mode,
+    ask: (award.nominated ? "nominees" : award.reason_mode) as ReasonMode | "nominees",
   });
   const dirty =
     f.title !== award.title ||
     f.description !== (award.description ?? "") ||
     f.emoji !== (award.emoji ?? "") ||
     f.sort_order !== award.sort_order ||
-    f.reason_mode !== award.reason_mode;
+    f.ask !== (award.nominated ? "nominees" : award.reason_mode);
+
+  function save() {
+    const { ask, ...rest } = f;
+    const nominated = ask === "nominees";
+    return act({ action: "saveAward", id: award.id, ...rest, nominated, reason_mode: nominated ? award.reason_mode : ask });
+  }
   const input =
     "min-h-11 rounded-xl border border-gold/25 bg-ink/70 px-3 text-ivory focus:border-gold focus:outline-none";
 
@@ -776,8 +781,8 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
       <label className="flex items-center gap-2 text-sm text-muted sm:col-span-3">
         Al votar se pide:
         <select
-          value={f.reason_mode}
-          onChange={(e) => setF({ ...f, reason_mode: e.target.value as ReasonMode })}
+          value={f.ask}
+          onChange={(e) => setF({ ...f, ask: e.target.value as ReasonMode | "nominees" })}
           className={`${input} flex-1 text-sm`}
         >
           {(Object.keys(REASON_MODE_LABELS) as ReasonMode[]).map((m) => (
@@ -785,12 +790,13 @@ function AwardRow({ award, act, busy }: { award: Award; act: Act; busy: boolean 
               {REASON_MODE_LABELS[m]}
             </option>
           ))}
+          <option value="nominees">Elegir entre nominados (los cargás vos)</option>
         </select>
       </label>
       <div className="flex gap-2 sm:col-span-3">
         <button
           disabled={!dirty || busy}
-          onClick={() => act({ action: "saveAward", id: award.id, ...f })}
+          onClick={save}
           className="btn-gold min-h-11 flex-1 rounded-full text-sm font-bold"
         >
           Guardar

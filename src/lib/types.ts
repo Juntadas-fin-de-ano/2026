@@ -24,12 +24,38 @@ export interface Award {
   emoji: string | null;
   sort_order: number;
   reason_mode: ReasonMode;
+  /** Se vota entre videos/stickers cargados por el admin (nominations); reason_mode no se usa. */
+  nominated: boolean;
+}
+
+/** Qué se le pide al votante además del voto. En los premios con nominados, nada. */
+export function askMode(a: Award): ReasonMode {
+  return a.nominated ? "none" : a.reason_mode;
+}
+
+/** Un video o sticker nominado, y de quién es. */
+export interface Nomination {
+  id: string;
+  award_id: string;
+  candidate_id: string;
+  media_type: "image" | "video";
+  media_url: string;
+  sort_order: number;
+  created_at: string;
+}
+
+/** Finalista de la segunda vuelta en un premio con nominados. */
+export interface RunoffNominee {
+  award_id: string;
+  nomination_id: string;
 }
 
 export interface Vote {
   id: string;
   award_id: string;
   candidate_id: string;
+  /** Solo en los premios con nominados. */
+  nomination_id: string | null;
   voter_name: string | null;
   content_type: ContentType;
   text: string | null;
@@ -74,6 +100,8 @@ export interface RunoffVote {
   voter_name: string;
   /** La frase o video de la primera vuelta que eligió (null si el finalista no tenía). */
   vote_id: string | null;
+  /** Solo en los premios con nominados. */
+  nomination_id: string | null;
   created_at: string;
 }
 
@@ -96,4 +124,6 @@ export interface AllData {
   finalists: Finalist[];
   runoffVotes: RunoffVote[];
   recapPhotos: RecapPhoto[];
+  nominations: Nomination[];
+  runoffNominees: RunoffNominee[];
 }

@@ -26,6 +26,7 @@ const SLOTS: Slot[] = [
   { icon: "📚", place: "La Biblioteca" },
   { icon: "🏦", place: "El Banco" },
   { icon: "🎬", place: "El Cine" },
+  { icon: "📱", place: "El Celular" },
 ];
 
 /** Nombre e ícono del lugar del premio i (también lo usa el control remoto). */

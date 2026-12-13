@@ -220,6 +220,118 @@ select
 from public.runoff_votes r
 order by r.created_at, r.voter_name;
 
+-- ---------- Premios con nominados (Video y Sticker del año) ----------
+-- El admin carga los videos/stickers y dice de quién es cada uno; se vota el video o sticker,
+-- y el voto suma para su dueño. En estos premios sí se puede votar lo propio.
+alter table public.awards add column if not exists nominated boolean not null default false;
+
+create table if not exists public.nominations (
+  id            uuid primary key default gen_random_uuid(),
+  award_id      uuid not null references public.awards(id) on delete cascade,
+  candidate_id  uuid not null references public.candidates(id) on delete cascade,
+  media_type    text not null check (media_type in ('image', 'video')),
+  media_url     text not null,
+  sort_order    int  not null default 0,
+  created_at    timestamptz not null default now()
+);
+create index if not exists nominations_award_idx on public.nominations (award_id);
+create index if not exists nominations_candidate_idx on public.nominations (candidate_id);
+
+-- Finalistas de la segunda vuelta en estos premios: son nominados, no personas.
+create table if not exists public.runoff_nominees (
+  award_id       uuid not null references public.awards(id) on delete cascade,
+  nomination_id  uuid primary key references public.nominations(id) on delete cascade
+);
+create index if not exists runoff_nominees_award_idx on public.runoff_nominees (award_id);
+
+alter table public.votes add column if not exists nomination_id uuid references public.nominations(id) on delete cascade;
+alter table public.runoff_votes add column if not exists nomination_id uuid references public.nominations(id) on delete cascade;
+create index if not exists votes_nomination_idx on public.votes (nomination_id);
+create index if not exists runoff_votes_nomination_idx on public.runoff_votes (nomination_id);
+
+alter table public.nominations     enable row level security;
+alter table public.runoff_nominees enable row level security;
+drop policy if exists "public select" on public.nominations;
+create policy "public select" on public.nominations for select using (true);
+drop policy if exists "public select" on public.runoff_nominees;
+create policy "public select" on public.runoff_nominees for select using (true);
+grant select on public.nominations, public.runoff_nominees to anon, authenticated;
+
+-- Reemplazan a las versiones de arriba: agregan los nominados.
+create or replace function public.votes_fill_names()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  is_nominated boolean;
+begin
+  select a.title, a.nominated into new.award_title, is_nominated from public.awards a where a.id = new.award_id;
+  if is_nominated then
+    -- El dueño del voto sale del nominado, no de lo que mande el navegador.
+    select n.candidate_id into new.candidate_id
+    from public.nominations n where n.id = new.nomination_id and n.award_id = new.award_id;
+    if not found then
+      raise exception 'Ese nominado no está disponible' using errcode = 'P0001';
+    end if;
+  else
+    new.nomination_id := null;
+  end if;
+  select c.name into new.candidate_name from public.candidates c where c.id = new.candidate_id;
+  if new.nomination_id is null and new.voter_name = new.candidate_name then
+    raise exception 'No te podés votar a vos mismo' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+-- security definer: tiene que poder leer votes (que la anon key no puede leer) para validar vote_id.
+create or replace function public.runoff_votes_check()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  is_nominated boolean;
+begin
+  if not coalesce((select s.runoff_open from public.settings s where s.id = 1), false) then
+    raise exception 'La segunda vuelta está cerrada' using errcode = 'P0001';
+  end if;
+  select a.title, a.nominated into new.award_title, is_nominated from public.awards a where a.id = new.award_id;
+  if is_nominated then
+    new.vote_id := null;
+    select n.candidate_id into new.candidate_id
+    from public.runoff_nominees f join public.nominations n on n.id = f.nomination_id
+    where f.nomination_id = new.nomination_id and f.award_id = new.award_id;
+    if not found then
+      raise exception 'Ese nominado no está en la segunda vuelta' using errcode = 'P0001';
+    end if;
+  else
+    new.nomination_id := null;
+    if not exists (
+      select 1 from public.runoff_finalists f
+      where f.award_id = new.award_id and f.candidate_id = new.candidate_id
+    ) then
+      raise exception 'Ese candidato no está en la segunda vuelta' using errcode = 'P0001';
+    end if;
+    if new.vote_id is not null and not exists (
+      select 1 from public.votes v
+      where v.id = new.vote_id and v.award_id = new.award_id and v.candidate_id = new.candidate_id
+    ) then
+      raise exception 'Esa frase o video no corresponde a ese candidato' using errcode = 'P0001';
+    end if;
+  end if;
+  select c.name into new.candidate_name from public.candidates c where c.id = new.candidate_id;
+  if new.nomination_id is null and new.voter_name = new.candidate_name then
+    raise exception 'No te podés votar a vos mismo' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.runoff_votes_check() from public, anon, authenticated;
+
 -- ---------- Rewind del año (la fuente de la isla) ----------
 create table if not exists public.recap_photos (
   id          uuid primary key default gen_random_uuid(),

@@ -53,8 +53,18 @@ export async function compressImage(file: File): Promise<Blob> {
   return blob.size < file.size || file.size > MAX_IMAGE_BYTES ? blob : file;
 }
 
+/** Tipo del archivo, adivinado por la extensión si el navegador no lo dice. */
+export function guessType(file: File): string {
+  if (file.type) return file.type;
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  if (ext === "mov") return "video/quicktime";
+  if (ext === "mp4" || ext === "m4v") return "video/mp4";
+  if (ext === "webm") return "video/webm";
+  return "";
+}
+
 interface UploadOpts {
-  purpose: "vote" | "candidate" | "recap";
+  purpose: "vote" | "candidate" | "recap" | "nominee";
   awardId?: string;
   adminKey?: string;
   onProgress?: (fraction: number) => void;

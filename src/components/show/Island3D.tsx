@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, extend, useFrame, useThree, type ThreeElement } from "@react-three/fiber";
-import { Html, Sky } from "@react-three/drei";
+import { Html, RoundedBox, Sky } from "@react-three/drei";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import type { AwardResult } from "@/lib/results";
 import { RECAP } from "@/lib/showFlow";
@@ -18,21 +18,22 @@ declare module "@react-three/fiber" {
 
 /* ================= Mundo ================= */
 
-type Kind = "termas" | "circo" | "teatro" | "jaula" | "mirador" | "biblioteca" | "banco" | "cine";
+type Kind = "termas" | "circo" | "teatro" | "jaula" | "mirador" | "biblioteca" | "banco" | "cine" | "celular";
 
 /**
  * Lugar de cada premio en el mundo 3D (x, z) y qué edificio tiene. Todos en el contorno
- * de la isla, mezclados para que la ubicación no delate el orden.
+ * de la isla (un óvalo, cada 40°), mezclados para que la ubicación no delate el orden.
  */
 const PLACES: { x: number; z: number; kind: Kind }[] = [
-  { x: -33, z: 2, kind: "termas" },
-  { x: 23, z: -19, kind: "circo" },
+  { x: -32.5, z: -4.5, kind: "termas" },
+  { x: 21.5, z: -20.5, kind: "circo" },
   { x: 0, z: -27, kind: "teatro" },
-  { x: 0, z: 27, kind: "jaula" },
-  { x: 33, z: 0, kind: "mirador" },
-  { x: -23, z: -19, kind: "biblioteca" },
-  { x: 23, z: 19, kind: "banco" },
-  { x: -23, z: 19, kind: "cine" },
+  { x: 11.5, z: 26, kind: "jaula" },
+  { x: 32.5, z: -4.5, kind: "mirador" },
+  { x: -21.5, z: -20.5, kind: "biblioteca" },
+  { x: 28.5, z: 14, kind: "banco" },
+  { x: -28.5, z: 14, kind: "cine" },
+  { x: -11.5, z: 26, kind: "celular" },
 ];
 
 /** La plaza con la fuente, en el centro. */
@@ -414,6 +415,8 @@ function Building({ kind }: { kind: Kind }) {
       );
     case "circo":
       return <Circus />;
+    case "celular":
+      return <GiantPhone />;
     case "teatro":
       return (
         <group>
@@ -822,6 +825,134 @@ function Cinema() {
   );
 }
 
+/* ---------- Celular gigante ---------- */
+
+/** La pantalla: un chat lleno de stickers. */
+function chatTexture() {
+  const W = 512;
+  const H = 1060;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#1d1710";
+  g.fillRect(0, 0, W, H);
+
+  const bubble = (x: number, y: number, w: number, h: number, color: string) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect(x, y, w, h, 26);
+    g.fill();
+  };
+  // Un sticker es un emoji con borde blanco (la sombra corrida en 12 direcciones).
+  const sticker = (emoji: string, x: number, y: number, size: number) => {
+    g.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#fff";
+    g.shadowColor = "#fff";
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      g.shadowOffsetX = Math.cos(a) * 9;
+      g.shadowOffsetY = Math.sin(a) * 9;
+      g.fillText(emoji, x, y);
+    }
+    g.shadowColor = "transparent";
+    g.fillText(emoji, x, y);
+  };
+
+  // Encabezado
+  g.fillStyle = "#6e1423";
+  g.fillRect(0, 0, W, 120);
+  g.fillStyle = "#e9c46a";
+  g.beginPath();
+  g.arc(70, 68, 34, 0, Math.PI * 2);
+  g.fill();
+  bubble(125, 45, 220, 20, "#f6eedb");
+  bubble(125, 80, 130, 14, "#c9a0a6");
+
+  sticker("😂", 150, 240, 170);
+  bubble(250, 360, 230, 62, "#e9c46a");
+  sticker("🗿", 365, 525, 170);
+  bubble(30, 640, 270, 62, "#4a3f30");
+  sticker("🐸", 150, 800, 170);
+  sticker("🔥", 375, 790, 130);
+
+  // Donde se escribe
+  bubble(24, 968, 380, 66, "#3a3024");
+  g.fillStyle = "#e9c46a";
+  g.beginPath();
+  g.arc(452, 1001, 33, 0, Math.PI * 2);
+  g.fill();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+function GiantPhone() {
+  const { chat, badge } = useMemo(
+    () => ({
+      chat: chatTexture(),
+      badge: textTexture("99+", { w: 256, h: 256, bg: "#d62839", fg: "#ffffff", font: "bold 110px Arial" }),
+    }),
+    [],
+  );
+  const badgeRef = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    // La notificación late cada tanto, como pidiendo que la abran.
+    const t = (clock.elapsedTime * 0.7) % 1;
+    badgeRef.current?.scale.setScalar(1 + 0.18 * Math.exp(-t * 6) * Math.abs(Math.sin(t * 18)));
+  });
+  const s = { castShadow: true, receiveShadow: true };
+  return (
+    <group>
+      {/* Base de piedra */}
+      <mesh {...s} position={[0, 0.3, 0]}>
+        <boxGeometry args={[6.6, 0.6, 3.4]} />
+        <meshStandardMaterial color="#b9ad97" roughness={0.9} />
+      </mesh>
+      <mesh {...s} position={[0, 0.75, 0]}>
+        <boxGeometry args={[5.8, 0.4, 2.4]} />
+        <meshStandardMaterial color="#cfc4b0" roughness={0.9} />
+      </mesh>
+      {/* Apenas inclinado hacia atrás */}
+      <group position={[0, 5.9, 0]} rotation-x={-0.07}>
+        <RoundedBox {...s} args={[5, 10.2, 0.75]} radius={0.35} smoothness={4}>
+          <meshStandardMaterial color="#2b2b30" metalness={0.75} roughness={0.3} />
+        </RoundedBox>
+        <mesh position={[0, 0, 0.385]}>
+          <planeGeometry args={[4.5, 9.3]} />
+          <meshStandardMaterial map={chat} emissive="#ffffff" emissiveMap={chat} emissiveIntensity={1.05} roughness={0.25} />
+        </mesh>
+        {/* Botones del costado y cámara de atrás */}
+        {[1.6, 0.4].map((y) => (
+          <mesh key={y} position={[2.53, y, 0]}>
+            <boxGeometry args={[0.12, 0.9, 0.25]} />
+            <meshStandardMaterial color="#55555c" metalness={0.8} roughness={0.3} />
+          </mesh>
+        ))}
+        <RoundedBox args={[1.5, 1.5, 0.15]} radius={0.07} position={[1.4, 3.9, -0.42]}>
+          <meshStandardMaterial color="#1a1a1e" metalness={0.5} roughness={0.3} />
+        </RoundedBox>
+        {/* Notificación */}
+        <group ref={badgeRef} position={[2.35, 4.95, 0.35]}>
+          <mesh {...s} rotation-x={Math.PI / 2}>
+            <cylinderGeometry args={[0.85, 0.85, 0.3, 32]} />
+            <meshStandardMaterial color="#d62839" emissive="#d62839" emissiveIntensity={0.7} />
+          </mesh>
+          <mesh position={[0, 0, 0.16]}>
+            <circleGeometry args={[0.8, 32]} />
+            <meshStandardMaterial map={badge} emissive="#ffffff" emissiveMap={badge} emissiveIntensity={0.9} />
+          </mesh>
+        </group>
+      </group>
+      <pointLight position={[0, 5, 4]} color="#ffdca8" intensity={22} distance={14} />
+    </group>
+  );
+}
+
 /* ---------- Fuente (centro de la plaza) ---------- */
 
 function Fountain() {
@@ -980,6 +1111,8 @@ function closeUp(i: number) {
   const p = i === RECAP ? FOUNTAIN : placeAt(i);
   const y = padHeight(p);
   if (i === RECAP) return { pos: new THREE.Vector3(p.x, y + 6, p.z + 11), look: new THREE.Vector3(p.x, y + 2, p.z) };
+  // El celular es alto: se mira desde más lejos para que entre entero.
+  if (placeAt(i).kind === "celular") return { pos: new THREE.Vector3(p.x, y + 7, p.z + 19), look: new THREE.Vector3(p.x, y + 5.5, p.z) };
   return { pos: new THREE.Vector3(p.x, y + 7.5, p.z + 15), look: new THREE.Vector3(p.x, y + 3, p.z) };
 }
 
@@ -1136,7 +1269,7 @@ export default function Island3D({
             {isDone && overlay && (
             <Html
               portal={portal}
-              position={[0, p.kind === "mirador" ? 15.5 : p.kind === "cine" ? 12 : 10, 0]}
+              position={[0, p.kind === "mirador" ? 15.5 : p.kind === "cine" ? 12 : p.kind === "celular" ? 13.5 : 10, 0]}
               center
               distanceFactor={36}
               zIndexRange={[20, 0]}
