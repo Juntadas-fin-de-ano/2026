@@ -10,14 +10,18 @@ const toldMe = (name: string) => `{x} me dijo que ${name} está divina.`;
 const GOSSIP = [...CRUSHES.map(wow), ...CRUSHES.map(toldMe)];
 
 const OPENERS = [
-  "{x} dijo «estoy llegando» y recién se metía a bañar.",
   "Che, ¿{x} alguna vez pagó una ronda?",
-  "Le pedí a {x} que trajera hielo. Trajo excusas.",
   "¿Viste bailar a {x}? Pensé que pedía ayuda.",
   "{x} todavía me debe plata de la juntada del año pasado.",
-  "{x} dice «la última y me voy» y cierra el lugar.",
   "Si {x} gana un premio, yo pido el VAR.",
   "{x} desaparece justo cuando llega la cuenta.",
+  "{x} clava el visto y después dice que no tenía señal.",
+  "{x} cuenta siempre la misma anécdota, y cada año le agrega algo.",
+  "Si {x} maneja, yo voy caminando.",
+  "{x} pone música y se vacía la fiesta.",
+  "{x} mandó un audio de ocho minutos para decir que no viene.",
+  "{x} empezó el gimnasio. Duró lo que dura una historia de Instagram.",
+  "{x} juega al truco y las señas se ven desde la otra isla.",
 ];
 
 const REPLIES = [
