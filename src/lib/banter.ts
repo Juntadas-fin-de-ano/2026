@@ -3,7 +3,13 @@
  * {x} es el nombre del bardeado. Van sin género, porque le pueden tocar a cualquiera.
  */
 
+const CRUSHES = ["Vale", "Cande", "Guille", "Gra"];
+const wow = (name: string) => `Pa, cómo está ${name}.`;
+const toldMe = (name: string) => `{x} me dijo que ${name} está divina.`;
+
 const OPENERS = [
+  ...CRUSHES.map(wow),
+  ...CRUSHES.map(toldMe),
   "{x} dijo «estoy llegando» y recién se metía a bañar.",
   "Che, ¿{x} alguna vez pagó una ronda?",
   "{x} clava el visto y después dice que no tenía señal.",
@@ -79,7 +85,10 @@ const closer = bag(CLOSERS);
 
 /** Las frases de una charla, en orden: habla uno, contesta el otro y a veces remata el primero. */
 export function banter(victim: string): string[] {
-  const lines = [opener(), reply()];
+  const first = opener();
+  // «Pa, cómo está…» siempre termina mandando al frente al que no está.
+  const crush = CRUSHES.find((name) => first === wow(name));
+  const lines = [first, crush ? toldMe(crush) : reply()];
   if (Math.random() < 0.4) lines.push(closer());
   return lines.map((l) => l.replaceAll("{x}", victim));
 }
