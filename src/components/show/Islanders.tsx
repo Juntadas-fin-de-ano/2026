@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { banter } from "@/lib/banter";
 
 /**
  * Los amigos sueltos por la isla: cada uno pasea y hace pavadas al azar, sin guion.
@@ -345,6 +346,8 @@ interface Brain {
   goal: { x: number; z: number } | null;
   t: number;
   dur: number;
+  /** En una charla: con quién, y si le toca hablar. Mientras dura, no decide nada solo. */
+  chat: { with: Brain; talking: boolean } | null;
 }
 
 /** Radio (en x, z) donde buscan lugar: lo de más al fondo no se ve desde la cámara. */
@@ -372,10 +375,20 @@ function spawn(ground: Ground, others: (Brain | null)[]): Brain {
     goal: null,
     t: 0,
     dur: 1,
+    chat: null,
   };
   decide(b, ground, others);
   b.t = rnd(0, b.dur * 0.6);
   return b;
+}
+
+/** ¿Se puede ir en línea recta sin chocar nada? */
+function clearPath(from: { x: number; z: number }, to: { x: number; z: number }, ground: Ground) {
+  const dist = Math.hypot(to.x - from.x, to.z - from.z);
+  for (let s = 1; s <= dist; s += 0.8) {
+    if (!ground.walkable(from.x + ((to.x - from.x) * s) / dist, from.z + ((to.z - from.z) * s) / dist)) return false;
+  }
+  return ground.walkable(to.x, to.z);
 }
 
 /** Un destino al que se llega en línea recta sin chocar nada. */
@@ -386,18 +399,21 @@ function findGoal(b: Brain, ground: Ground, others: (Brain | null)[]) {
     const gx = b.x + cos(a) * dist;
     const gz = b.z + sin(a) * dist;
     if (gz < AREA.back || others.some((o) => o && o !== b && Math.hypot(o.x - gx, o.z - gz) < 4)) continue;
-    let ok = true;
-    for (let s = 1; s <= dist && ok; s += 0.8) ok = ground.walkable(b.x + cos(a) * s, b.z + sin(a) * s);
-    if (ok && ground.walkable(gx, gz)) return { x: gx, z: gz };
+    const goal = { x: gx, z: gz };
+    if (clearPath(b, goal, ground)) return goal;
   }
   return null;
+}
+
+/** Los giros completos se descuentan para no desenrollarse al cambiar de pose. */
+function unwind(b: Brain) {
+  for (const k of ANGLES) b.pose[k] -= Math.round(b.pose[k] / (2 * PI)) * 2 * PI;
 }
 
 /** ¿Y ahora qué hace? Puro azar; solo evita repetirse o copiar lo que ya está haciendo otro. */
 function decide(b: Brain, ground: Ground, others: (Brain | null)[]) {
   const wasActing = b.act != null;
-  // Los giros completos se descuentan para no desenrollarse al cambiar de pose.
-  for (const k of ANGLES) b.pose[k] -= Math.round(b.pose[k] / (2 * PI)) * 2 * PI;
+  unwind(b);
   b.t = 0;
   b.goal = Math.random() < (wasActing ? 0.75 : 0.2) ? findGoal(b, ground, others) : null;
   if (b.goal) {
@@ -411,6 +427,83 @@ function decide(b: Brain, ground: Ground, others: (Brain | null)[]) {
   b.dur = rnd(4, 9);
   // Casi siempre de cara a la cámara, para que se vea la gracia.
   b.heading = rnd(-0.7, 0.7);
+}
+
+/* ================= Charlas ================= */
+
+/** Dos que se cruzan y bardean a un tercero. Hay una sola a la vez, para que se llegue a leer. */
+interface Chat {
+  pair: [number, number];
+  lines: string[];
+  /** Frase actual; -1 mientras se acercan. */
+  line: number;
+  /** Segundos que le quedan a la frase (o al acercamiento, por si algo los traba). */
+  left: number;
+}
+
+/** Media distancia entre los dos mientras charlan. */
+const GAP = 1.7;
+const projected = new THREE.Vector3();
+
+/** Busca dos que estén cerca, a la vista y con el camino libre, y los manda a encontrarse. */
+function startChat(names: string[], crowd: (Brain | null)[], ground: Ground, camera: THREE.Camera): Chat | null {
+  const options: { i: number; j: number; dist: number; goals: [At2, At2] }[] = [];
+  for (let i = 0; i < names.length; i++) {
+    for (let j = 0; j < names.length; j++) {
+      const a = crowd[i];
+      const b = crowd[j];
+      // a es siempre el de la izquierda.
+      if (i === j || !a || !b || a.x > b.x) continue;
+      const dist = Math.hypot(a.x - b.x, a.z - b.z);
+      if (dist > 30) continue;
+      const x = (a.x + b.x) / 2;
+      const z = (a.z + b.z) / 2;
+      projected.set(x, ground.height(x, z) + 5, z).project(camera);
+      if (abs(projected.x) > 0.7 || projected.y > 0.6 || projected.y < -0.65) continue;
+      const goals: [At2, At2] = [
+        { x: x - GAP, z },
+        { x: x + GAP, z },
+      ];
+      if (clearPath(a, goals[0], ground) && clearPath(b, goals[1], ground)) options.push({ i, j, dist, goals });
+    }
+  }
+  if (options.length === 0) return null;
+  const { i, j, goals } = pick(options.sort((p, q) => p.dist - q.dist).slice(0, 4));
+  const pair: [number, number] = Math.random() < 0.5 ? [i, j] : [j, i];
+  const two = [crowd[i]!, crowd[j]!];
+  two.forEach((b, k) => {
+    unwind(b);
+    b.act = null;
+    b.gait = GAITS[k];
+    b.goal = goals[k];
+    b.t = 0;
+    b.chat = { with: two[1 - k], talking: false };
+  });
+  const victim = pick(names.filter((_, k) => k !== i && k !== j));
+  return { pair, lines: banter(victim), line: -1, left: 15 };
+}
+type At2 = { x: number; z: number };
+
+/** Lo que tarda en leerse desde el sillón. */
+const readingTime = (text: string) => 2.2 + text.length * 0.055;
+
+function chatPose(p: Pose, t: number, talking: boolean) {
+  if (talking) {
+    // Gesticula con todo el cuerpo.
+    p.armRX = -1.3 + sin(t * 9) * 0.5;
+    p.armROut = 0.5;
+    p.armLOut = 0.6 + sin(t * 6) * 0.4;
+    p.headX = sin(t * 11) * 0.14;
+    p.headZ = sin(t * 4) * 0.12;
+    p.y = abs(sin(t * 5)) * 0.08;
+  } else {
+    // Se mata de risa agarrándose la panza.
+    p.armLX = p.armRX = -0.8;
+    p.armLOut = p.armROut = -0.25;
+    p.flip = 0.12 + abs(sin(t * 3)) * 0.12;
+    p.squash = 1 + sin(t * 16) * 0.04;
+    p.headX = -0.15 + sin(t * 16) * 0.07;
+  }
 }
 
 /* ================= Muñecos ================= */
@@ -519,6 +612,7 @@ function Islander({
   crowd,
   portal,
   showName,
+  saying,
 }: {
   name: string;
   index: number;
@@ -526,6 +620,8 @@ function Islander({
   crowd: React.RefObject<(Brain | null)[]>;
   portal: React.RefObject<HTMLElement>;
   showName: boolean;
+  /** Lo que está diciendo en una charla. */
+  saying: string | null;
 }) {
   const [hover, setHover] = useState(false);
   const [figure] = useState(() => buildFigure(SHIRTS[index % SHIRTS.length]));
@@ -546,7 +642,7 @@ function Islander({
     const dt = min(delta, 0.05);
     const b = (crowd.current[index] ??= spawn(ground, crowd.current));
     b.t += dt;
-    if (b.t >= b.dur) decide(b, ground, crowd.current);
+    if (b.t >= b.dur && !b.chat) decide(b, ground, crowd.current);
 
     Object.assign(b.target, REST);
     if (b.goal) {
@@ -558,7 +654,15 @@ function Islander({
       }
       const want = Math.atan2(b.goal.x - b.x, b.goal.z - b.z);
       if (left > 0.3) b.heading += Math.atan2(sin(want - b.heading), cos(want - b.heading)) * min(1, dt * 9);
-      b.gait.pose(b.target, b.t);
+      if (b.chat && left < 0.1) b.goal = null;
+      else b.gait.pose(b.target, b.t);
+    } else if (b.chat) {
+      // De frente al otro, pero medio girado hacia la cámara.
+      const o = b.chat.with;
+      const want = Math.atan2(o.x - b.x, o.z - b.z + GAP);
+      b.heading += Math.atan2(sin(want - b.heading), cos(want - b.heading)) * min(1, dt * 7);
+      // El que llegó primero espera parado.
+      if (!o.goal) chatPose(b.target, b.t, b.chat.talking);
     } else if (b.act) {
       ACTS[b.act].pose(b.target, b.t, b.t / b.dur);
     }
@@ -636,7 +740,17 @@ function Islander({
         <spriteMaterial transparent depthWrite={false} fog={false} toneMapped={false} />
       </sprite>
 
-      {hover && showName && (
+      {saying && showName && (
+        <Html portal={portal} position={[0, 3.3, 0]} zIndexRange={[60, 50]} style={{ pointerEvents: "none" }}>
+          <div className="relative w-max max-w-[30vw] -translate-x-1/2 -translate-y-full rounded-[2vh] bg-ivory px-[1em] py-[0.6em] text-center text-[clamp(1rem,2.7vh,4rem)] leading-tight font-semibold text-balance text-ink shadow-[0_0.6vh_2.5vh_rgba(0,0,0,0.5)]">
+            <span className="block text-[0.75em] font-bold text-[#9a6a10]">{name}</span>
+            {saying}
+            <span className="absolute -bottom-[0.45em] left-1/2 size-[0.9em] -translate-x-1/2 rotate-45 bg-ivory" />
+          </div>
+        </Html>
+      )}
+
+      {hover && showName && !saying && (
         <Html portal={portal} position={[0, 3.9, 0]} center zIndexRange={[40, 30]} style={{ pointerEvents: "none" }}>
           <span className="block rounded-full bg-[#1b140a]/90 px-[0.7em] py-[0.15em] text-[clamp(1rem,3vh,4rem)] font-bold whitespace-nowrap text-gold-light shadow-[0_0_0_2px_#e9c46a]">
             {name}
@@ -662,6 +776,45 @@ export function Islanders({
   const events = useThree((s) => s.events);
   const canvas = useThree((s) => s.gl.domElement);
   const last = useRef(0);
+  const chat = useRef<Chat | null>(null);
+  const wait = useRef(3);
+  const [saying, setSaying] = useState<{ who: number; text: string } | null>(null);
+
+  // Las charlas: se encuentran, hablan por turnos y cada uno sigue con lo suyo.
+  useFrame(({ camera }, delta) => {
+    const dt = min(delta, 0.05);
+    const c = chat.current;
+    if (!c) {
+      wait.current -= dt;
+      // Hacen falta dos que hablen y uno de quien hablar.
+      if (wait.current > 0 || !showNames || names.length < 3) return;
+      chat.current = startChat(names, crowd.current, ground, camera);
+      wait.current = 1;
+      return;
+    }
+    const two = c.pair.map((i) => crowd.current[i]!);
+    c.left -= dt;
+    if (c.line < 0 ? two.some((b) => b.goal) && c.left > 0 : c.left > 0) return;
+
+    c.line++;
+    if (c.line < c.lines.length) {
+      const turn = c.line % 2;
+      two.forEach((b, k) => {
+        b.goal = null;
+        b.chat!.talking = k === turn;
+      });
+      c.left = readingTime(c.lines[c.line]);
+      setSaying({ who: c.pair[turn], text: c.lines[c.line] });
+      return;
+    }
+    for (const b of two) {
+      b.chat = null;
+      decide(b, ground, crowd.current);
+    }
+    chat.current = null;
+    wait.current = rnd(3, 8);
+    setSaying(null);
+  });
 
   // Ellos se mueven aunque el mouse esté quieto: se vuelve a mirar quién quedó debajo.
   useFrame(({ clock }) => {
@@ -671,6 +824,15 @@ export function Islanders({
   });
 
   return names.map((name, i) => (
-    <Islander key={name} name={name} index={i} ground={ground} crowd={crowd} portal={portal} showName={showNames} />
+    <Islander
+      key={name}
+      name={name}
+      index={i}
+      ground={ground}
+      crowd={crowd}
+      portal={portal}
+      showName={showNames}
+      saying={saying?.who === i ? saying.text : null}
+    />
   ));
 }
