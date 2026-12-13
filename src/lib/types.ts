@@ -85,6 +85,8 @@ export interface RecapPhoto {
   /** 1..12 */
   month: number;
   url: string;
+  /** Texto que se ve debajo de la foto (opcional). */
+  caption: string | null;
   sort_order: number;
 }
 

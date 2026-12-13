@@ -170,6 +170,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={slide.url} alt="" className="mt-3 max-h-[26dvh] w-full rounded-xl object-contain" />
               )}
+              {slide.caption && <p className="mt-2 text-center text-sm break-words text-ivory/80">{slide.caption}</p>}
             </>
           ) : final ? (
             <>

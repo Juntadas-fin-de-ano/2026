@@ -1,3 +1,4 @@
+import { CAPTION_MAX } from "@/lib/recap";
 import { isAdminKey } from "@/lib/adminAuth";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { optionsOf, pickFinalists } from "@/lib/results";
@@ -27,6 +28,7 @@ type Body =
   | { action: "cancelRunoff" }
   | { action: "deleteRunoffVoterVotes"; voterName: string }
   | { action: "addRecapPhoto"; month: number; url: string; sort_order: number }
+  | { action: "setRecapCaption"; id: string; caption: string }
   | { action: "orderRecapPhotos"; ids: string[] }
   | { action: "deleteRecapPhoto"; id: string }
   | {
@@ -194,6 +196,12 @@ export async function POST(req: Request) {
         .from("recap_photos")
         .insert({ month: body.month, url: body.url, sort_order: Math.floor(body.sort_order) || 0 }));
       break;
+    case "setRecapCaption": {
+      const caption = String(body.caption ?? "").replace(/\s+/g, " ").trim();
+      if (caption.length > CAPTION_MAX) return bad(`La descripción puede tener hasta ${CAPTION_MAX} letras.`);
+      ({ error } = await sb.from("recap_photos").update({ caption: caption || null }).eq("id", body.id));
+      break;
+    }
     case "addNomination":
       if (body.media_type !== "image" && body.media_type !== "video") return bad("Tipo de archivo inválido.");
       if (!/^https:\/\//.test(body.media_url ?? "")) return bad("Falta el archivo.");

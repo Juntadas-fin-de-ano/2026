@@ -15,7 +15,7 @@ export async function GET(req: Request) {
     sb.from("settings").select("id,voting_open,runoff_open,show_award_index,show_step,show_done").eq("id", 1).maybeSingle(),
     sb.from("runoff_finalists").select("award_id,candidate_id"),
     sb.from("runoff_votes").select("id,award_id,candidate_id,voter_name,vote_id,nomination_id,created_at").order("created_at"),
-    sb.from("recap_photos").select("id,month,url,sort_order").order("month").order("sort_order"),
+    sb.from("recap_photos").select("id,month,url,caption,sort_order").order("month").order("sort_order"),
     sb.from("nominations").select("id,award_id,candidate_id,media_type,media_url,sort_order,created_at"),
     sb.from("runoff_nominees").select("award_id,nomination_id"),
   ]);

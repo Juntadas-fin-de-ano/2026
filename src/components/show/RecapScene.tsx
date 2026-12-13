@@ -48,14 +48,14 @@ export function RecapScene({ slides, step }: { slides: RecapSlide[]; step: numbe
             animate="show"
             exit="leave"
             transition={{ duration: 0.7, ease: EASE }}
-            className="absolute inset-0 flex items-center justify-center"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-[2vh]"
           >
             {slide.url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={slide.url}
                 alt=""
-                className="h-full max-w-full rounded-[1.2vh] object-contain"
+                className="min-h-0 max-w-full flex-1 rounded-[1.2vh] object-contain"
                 style={{ filter: "drop-shadow(0 0 0.25vh #e9c46a) drop-shadow(0 2vh 4vh rgba(0,0,0,0.7))" }}
               />
             ) : (
@@ -65,6 +65,11 @@ export function RecapScene({ slides, step }: { slides: RecapSlide[]; step: numbe
                   {MONTHS[slide.month - 1]}, foto {slide.index + 1}
                 </span>
               </div>
+            )}
+            {slide.caption && (
+              <p className="max-w-[80vw] shrink-0 text-center text-[3.2vh] leading-[1.3] text-balance break-words text-ivory">
+                {slide.caption}
+              </p>
             )}
           </motion.div>
         </AnimatePresence>

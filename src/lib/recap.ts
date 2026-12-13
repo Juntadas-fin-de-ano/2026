@@ -15,11 +15,15 @@ export const MONTHS = [
   "Diciembre",
 ] as const;
 
+/** Largo máximo de la descripción de una foto (igual que en la base). */
+export const CAPTION_MAX = 140;
+
 /** Una pantalla del rewind: una foto de un mes. url = null es un lugar de muestra. */
 export interface RecapSlide {
   /** 1..12 */
   month: number;
   url: string | null;
+  caption: string | null;
   /** Posición dentro del mes (desde 0) y cuántas tiene ese mes. */
   index: number;
   count: number;
@@ -34,9 +38,9 @@ const PLACEHOLDERS = 3;
 export function buildRecap(photos: RecapPhoto[]): RecapSlide[] {
   return MONTHS.flatMap((_, i) => {
     const month = i + 1;
-    const urls: (string | null)[] =
-      photos.length > 0 ? photosOf(photos, month).map((p) => p.url) : Array<null>(PLACEHOLDERS).fill(null);
-    return urls.map((url, index) => ({ month, url, index, count: urls.length }));
+    const items: Pick<RecapSlide, "url" | "caption">[] =
+      photos.length > 0 ? photosOf(photos, month) : Array(PLACEHOLDERS).fill({ url: null, caption: null });
+    return items.map(({ url, caption }, index) => ({ month, url, caption, index, count: items.length }));
   });
 }
 

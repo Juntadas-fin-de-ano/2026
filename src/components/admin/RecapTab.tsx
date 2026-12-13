@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { RecapPhoto } from "@/lib/types";
-import { MONTHS, photosOf } from "@/lib/recap";
+import { CAPTION_MAX, MONTHS, photosOf } from "@/lib/recap";
 import { adminCall } from "@/lib/adminApi";
 import { compressImage, uploadToR2 } from "@/lib/upload";
 
@@ -20,7 +20,7 @@ export function RecapTab({ photos, ...rest }: Props) {
     <div className="space-y-3">
       <p className="text-sm text-muted">
         Se ven en la gala al tocar la fuente del medio de la isla. Con 3 o 4 por mes queda bien. Los meses sin fotos se
-        saltean.
+        saltean. La descripción es opcional, se ve debajo de la foto y se guarda sola al salir del cuadro.
       </p>
       {MONTHS.map((name, i) => (
         <MonthRow key={name} name={name} month={i + 1} photos={photosOf(photos, i + 1)} {...rest} />
@@ -72,6 +72,7 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
           <li key={p.id} className="overflow-hidden rounded-2xl border border-gold/15 bg-ink/60">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={p.url} alt={`${name}, foto ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full object-contain" />
+            <CaptionField photo={p} label={`Descripción de ${name}, foto ${i + 1}`} reload={reload} adminKey={adminKey} />
             <div className="flex">
               <button
                 aria-label="Mover antes"
@@ -121,5 +122,57 @@ function MonthRow({ name, month, photos, act, reload, adminKey, busy }: Props & 
         </li>
       </ul>
     </section>
+  );
+}
+
+/** Se guarda al salir del cuadro, sin bloquear los demás botones mientras tanto. */
+function CaptionField({
+  photo,
+  label,
+  reload,
+  adminKey,
+}: Pick<Props, "reload" | "adminKey"> & { photo: RecapPhoto; label: string }) {
+  const saved = photo.caption ?? "";
+  const [text, setText] = useState(saved);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const dirty = text.trim() !== saved;
+
+  async function save() {
+    const caption = text.replace(/\s+/g, " ").trim();
+    setText(caption);
+    if (caption === saved) return;
+    setState("saving");
+    try {
+      await adminCall(adminKey, { action: "setRecapCaption", id: photo.id, caption });
+      await reload();
+      setState("saved");
+    } catch (e) {
+      setState("error");
+      alert(e instanceof Error ? e.message : "No se pudo guardar la descripción");
+    }
+  }
+
+  return (
+    <div className="px-2 pt-2">
+      <textarea
+        aria-label={label}
+        value={text}
+        maxLength={CAPTION_MAX}
+        rows={3}
+        placeholder="Descripción (opcional)"
+        onChange={(e) => {
+          setText(e.target.value.replace(/\n/g, " "));
+          if (state !== "saving") setState("idle");
+        }}
+        onBlur={() => void save()}
+        className="w-full resize-none rounded-xl border border-gold/20 bg-ink px-3 py-2 text-base outline-none focus:border-gold"
+      />
+      <div className="flex min-h-4 justify-between text-xs text-muted" aria-live="polite">
+        <span className={state === "error" ? "text-red-300" : ""}>
+          {state === "saving" ? "Guardando…" : state === "error" || dirty ? "Sin guardar" : state === "saved" ? "Guardado ✓" : ""}
+        </span>
+        <span>{text.length > CAPTION_MAX - 40 && `${text.length}/${CAPTION_MAX}`}</span>
+      </div>
+    </div>
   );
 }
