@@ -10,10 +10,11 @@ import { linkKind, prettyHost, youtubeId } from "@/lib/media";
 import { RECAP, STEP_LABELS, stepName } from "@/lib/showFlow";
 import { NomineesTab } from "./NomineesTab";
 import { RecapTab } from "./RecapTab";
+import { AmigoTab } from "./AmigoTab";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 
-type Tab = "votantes" | "votos" | "candidatos" | "premios" | "nominados" | "rewind" | "gala";
+type Tab = "votantes" | "votos" | "candidatos" | "premios" | "nominados" | "rewind" | "gala" | "amigo";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "votantes", label: "Votantes" },
@@ -23,6 +24,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "nominados", label: "Nominados" },
   { id: "rewind", label: "Rewind" },
   { id: "gala", label: "Gala" },
+  { id: "amigo", label: "Amigo invisible" },
 ];
 
 export function AdminApp({ adminKey }: { adminKey: string }) {
@@ -121,6 +123,7 @@ export function AdminApp({ adminKey }: { adminKey: string }) {
         )}
         {tab === "premios" && <AwardsTab awards={data.awards} act={act} busy={busy} />}
         {tab === "nominados" && <NomineesTab data={data} act={act} reload={reload} adminKey={adminKey} busy={busy} />}
+        {tab === "amigo" && <AmigoTab candidates={data.candidates} adminKey={adminKey} />}
         {tab === "rewind" && <RecapTab photos={data.recapPhotos} act={act} reload={reload} adminKey={adminKey} busy={busy} />}
         {tab === "gala" && <GalaTab data={data} act={act} adminKey={adminKey} />}
       </main>

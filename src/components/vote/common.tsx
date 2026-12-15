@@ -12,11 +12,13 @@ export function NamePicker({
   onName,
   voters,
   candidates,
+  doneLabel = "Ya votó ✓",
 }: {
   name: string;
   onName: (s: string) => void;
   voters: string[];
   candidates: Candidate[];
+  doneLabel?: string;
 }) {
   return (
     <>
@@ -46,7 +48,7 @@ export function NamePicker({
                 <span className={`block truncate font-semibold ${selected ? "text-gold" : "text-ivory/85"}`}>
                   {c.name}
                 </span>
-                {done && <span className="block text-[11px] text-muted">Ya votó ✓</span>}
+                {done && <span className="block text-[11px] text-muted">{doneLabel}</span>}
               </span>
             </motion.button>
           );

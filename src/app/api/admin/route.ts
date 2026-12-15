@@ -42,7 +42,8 @@ type Body =
     }
   | { action: "setNominationOwner"; id: string; candidate_id: string }
   | { action: "orderNominations"; ids: string[] }
-  | { action: "deleteNomination"; id: string };
+  | { action: "deleteNomination"; id: string }
+  | { action: "deleteGift"; giver_id: string };
 
 function bad(msg: string, status = 400) {
   return Response.json({ error: msg }, { status });
@@ -252,6 +253,9 @@ export async function POST(req: Request) {
       error = updates.find((u) => u.error)?.error ?? null;
       break;
     }
+    case "deleteGift":
+      ({ error } = await sb.from("secret_gifts").delete().eq("giver_id", body.giver_id));
+      break;
     case "deleteRecapPhoto":
       ({ error } = await sb.from("recap_photos").delete().eq("id", body.id));
       break;

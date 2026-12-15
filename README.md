@@ -113,3 +113,9 @@ En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vue
 - En la gala, el ganador sale de la segunda vuelta (si alguien votó en ella); los nominados son los de la primera, y el "¿Por qué ganó?" muestra la frase o video más elegido en la segunda.
 - Si sigue el empate (o no se hizo segunda vuelta), en la revelación de la gala aparecen los empatados y se elige al ganador tocándolo en la tele (o con las teclas 1, 2…). La elección se guarda; desde **/admin → Votos** se puede deshacer.
 - Se puede cerrar/reabrir, rearmar con los votos actuales o cancelar (borra finalistas y votos del desempate).
+
+## Amigo invisible (aparte)
+
+No tiene nada que ver con los premios ni con la gala. Cada uno entra a **`/amigo`**, dice quién es, elige a quién le regala (cualquiera de los otros, a mano) y escribe una pista para que el regalado adivine de quién es. Se manda una sola vez. Quién le regala a quién no lo ve nadie: la tabla `secret_gifts` no tiene políticas y solo la lee el servidor. En **/admin → Amigo invisible** se ve quién ya eligió (no a quién), se puede borrar lo de alguien para que vuelva a elegir y avisa si, cuando eligieron todos, alguien se quedó sin regalo o recibe más de uno (sin decir quién).
+
+La gala propia está en **`/amigo/gala?key=ADMIN_KEY`**: por cada regalo muestra para quién es, la pista (leída en voz alta), un redoble y quién le regala. Va en cadena: después de descubrir a alguien, le toca adivinar a esa persona. Al final, todos los regalos juntos. Se maneja con → / clic (avanza), ← (vuelve), R (desde el principio) y F (pantalla completa); recuerda por dónde iba.

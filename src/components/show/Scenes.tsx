@@ -26,7 +26,7 @@ export function SceneWrap({ children, className = "" }: { children: ReactNode; c
   );
 }
 
-function Kicker({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
+export function Kicker({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
   return (
     <motion.div
       initial={{ opacity: 0, letterSpacing: "0.2em" }}
@@ -72,7 +72,7 @@ function goldAt(t: number): string {
  * Texto dorado que entra letra por letra desde abajo. Cada letra lleva su color en vez de
  * usar .text-gold: background-clip con letras animadas adentro queda invisible en algunos navegadores.
  */
-function SplitReveal({ text, delay = 0, stagger = 0.035 }: { text: string; delay?: number; stagger?: number }) {
+export function SplitReveal({ text, delay = 0, stagger = 0.035 }: { text: string; delay?: number; stagger?: number }) {
   const words = text.split(" ");
   const last = Math.max(1, Array.from(text.replaceAll(" ", "")).length - 1);
   let i = 0;
@@ -262,7 +262,7 @@ function PeopleScene({ result }: { result: AwardResult }) {
 
 /* ================= c) Redoble ================= */
 
-export function DrumrollScene({ onDone }: { onDone: () => void }) {
+export function DrumrollScene({ onDone, label = "Y el premio es para…" }: { onDone: () => void; label?: string }) {
   const [count, setCount] = useState<number | null>(null);
   const doneRef = useRef(onDone);
   useEffect(() => {
@@ -293,7 +293,7 @@ export function DrumrollScene({ onDone }: { onDone: () => void }) {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8 }}
         >
-          Y el premio es para…
+          {label}
         </motion.p>
         <div className="relative mt-[2vh] flex h-[48vh] items-center justify-center">
           <AnimatePresence mode="popLayout">
@@ -318,7 +318,7 @@ export function DrumrollScene({ onDone }: { onDone: () => void }) {
 
 /* ================= d) Revelación ================= */
 
-function celebrate() {
+export function celebrate() {
   const fire = (opts: confetti.Options) => confetti({ colors: GOLD, ticks: 320, zIndex: 50, ...opts });
   fire({ particleCount: 180, spread: 75, startVelocity: 75, angle: 60, origin: { x: 0, y: 0.95 } });
   fire({ particleCount: 180, spread: 75, startVelocity: 75, angle: 120, origin: { x: 1, y: 0.95 } });
@@ -333,7 +333,7 @@ function celebrate() {
   };
 }
 
-function WinnerPhoto({ candidate, size, delay = 0 }: { candidate: Candidate; size: string; delay?: number }) {
+export function WinnerPhoto({ candidate, size, delay = 0 }: { candidate: Candidate; size: string; delay?: number }) {
   return (
     <motion.div
       className="relative"

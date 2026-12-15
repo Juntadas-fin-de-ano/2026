@@ -357,3 +357,15 @@ begin
     alter publication supabase_realtime add table public.settings;
   end if;
 end $$;
+
+-- ---------- Amigo invisible (aparte de los premios) ----------
+-- Cada uno elige a quién le regala y deja una pista. Sin políticas: solo lo usa el servidor,
+-- así nadie puede leer quién le regala a quién.
+create table if not exists public.secret_gifts (
+  giver_id      uuid primary key references public.candidates(id) on delete cascade,
+  recipient_id  uuid not null references public.candidates(id) on delete cascade,
+  clue          text not null check (char_length(clue) between 3 and 300),
+  created_at    timestamptz not null default now(),
+  check (giver_id <> recipient_id)
+);
+alter table public.secret_gifts enable row level security;
