@@ -131,7 +131,12 @@ export function AmigoGala({ adminKey }: { adminKey: string }) {
           ) : step === "redoble" ? (
             <DrumrollScene key={`${pos.gift}-redoble`} label={`A ${recipient.name} le regala…`} onDone={next} />
           ) : (
-            <RevealScene key={`${pos.gift}-revelacion`} giver={giver} recipient={recipient} />
+            <RevealScene
+              key={`${pos.gift}-revelacion`}
+              giver={giver}
+              recipient={recipient}
+              description={gift.description}
+            />
           )}
         </AnimatePresence>
       )}
@@ -261,7 +266,15 @@ function ClueScene({ clue, recipient }: { clue: string; recipient: Candidate }) 
   );
 }
 
-function RevealScene({ giver, recipient }: { giver: Candidate; recipient: Candidate }) {
+function RevealScene({
+  giver,
+  recipient,
+  description,
+}: {
+  giver: Candidate;
+  recipient: Candidate;
+  description: string | null;
+}) {
   useEffect(() => {
     sfx.crash();
     const t = setTimeout(() => sfx.fanfare(), 250);
@@ -282,10 +295,20 @@ function RevealScene({ giver, recipient }: { giver: Candidate; recipient: Candid
       >
         🎁 Le regala a {recipient.name}
       </motion.div>
-      <WinnerPhoto candidate={giver} size="46vh" />
+      <WinnerPhoto candidate={giver} size={description ? "36vh" : "46vh"} />
       <h1 className="mt-[5vh] font-display text-[clamp(4rem,16vh,28rem)] leading-[0.9] font-semibold italic">
         <SplitReveal text={giver.name} delay={0.7} stagger={0.06} />
       </h1>
+      {description && (
+        <motion.p
+          className="mt-[4vh] max-w-[75vw] rounded-[2vh] bg-ink/60 px-[1.2em] py-[0.5em] text-[clamp(1.2rem,4vh,6rem)] leading-tight text-balance text-ivory"
+          initial={{ opacity: 0, y: "3vh" }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 1.8 }}
+        >
+          🎁 {description}
+        </motion.p>
+      )}
     </SceneWrap>
   );
 }

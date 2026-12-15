@@ -369,3 +369,5 @@ create table if not exists public.secret_gifts (
   check (giver_id <> recipient_id)
 );
 alter table public.secret_gifts enable row level security;
+-- Qué le regala (opcional): se ve en la gala cuando se descubre quién es.
+alter table public.secret_gifts add column if not exists description text check (char_length(description) <= 200);

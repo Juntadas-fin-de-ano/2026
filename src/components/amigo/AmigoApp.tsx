@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import type { Candidate } from "@/lib/types";
 import { fetchCandidates } from "@/lib/data";
-import { CLUE_MAX, type AmigoStatus } from "@/lib/amigo";
+import { CLUE_MAX, DESCRIPTION_MAX, type AmigoStatus } from "@/lib/amigo";
 import { Avatar } from "@/components/shared/Avatar";
 import { ErrorScreen, Loading } from "@/components/shared/Screens";
 import { NamePicker } from "@/components/vote/common";
@@ -18,9 +18,10 @@ interface Draft {
   name: string;
   recipientId: string;
   clue: string;
+  description: string;
 }
 
-const EMPTY: Draft = { stage: 0, name: "", recipientId: "", clue: "" };
+const EMPTY: Draft = { stage: 0, name: "", recipientId: "", clue: "", description: "" };
 
 type Phase = "loading" | "error" | "form" | "sending" | "sent";
 
@@ -80,7 +81,7 @@ export function AmigoApp() {
       const res = await fetch("/api/amigo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ giver_id: me.id, recipient_id: recipient.id, clue }),
+        body: JSON.stringify({ giver_id: me.id, recipient_id: recipient.id, clue, description: draft.description }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
@@ -174,6 +175,18 @@ export function AmigoApp() {
                       <span className="font-display text-3xl italic text-gold">{recipient.name}</span>
                     </span>
                   </div>
+                  <label className="mb-5 block">
+                    <span className="mb-2 block text-center text-ivory/85">
+                      ¿Qué le regalás? <span className="text-muted">(opcional, se muestra cuando te descubren)</span>
+                    </span>
+                    <input
+                      value={draft.description}
+                      maxLength={DESCRIPTION_MAX}
+                      placeholder="Ej.: Un mate con su cara grabada"
+                      onChange={(e) => set({ description: e.target.value })}
+                      className="min-h-14 w-full rounded-2xl border border-gold/25 bg-ink px-4 text-lg outline-none focus:border-gold"
+                    />
+                  </label>
                   <label className="block">
                     <span className="mb-2 block text-center text-ivory/85">
                       Dejale una pista para que adivine que sos vos. Se lee en voz alta en la gala.

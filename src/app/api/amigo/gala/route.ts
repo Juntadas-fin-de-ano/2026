@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   }
   const sb = getSupabaseAdmin();
   const [gifts, candidates] = await Promise.all([
-    sb.from("secret_gifts").select("giver_id,recipient_id,clue").order("created_at"),
+    sb.from("secret_gifts").select("giver_id,recipient_id,clue,description").order("created_at"),
     sb.from("candidates").select("id,name,photo_url,sort_order").order("sort_order").order("name"),
   ]);
   const error = gifts.error ?? candidates.error;

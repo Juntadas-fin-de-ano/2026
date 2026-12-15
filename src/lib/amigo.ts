@@ -1,11 +1,14 @@
 /** Amigo invisible: cada uno elige a quién le regala y deja una pista para que adivine que es de él. */
 
 export const CLUE_MAX = 300;
+export const DESCRIPTION_MAX = 200;
 
 export interface Gift {
   giver_id: string;
   recipient_id: string;
   clue: string;
+  /** Qué le regala (opcional). */
+  description: string | null;
 }
 
 /** Lo que ve cualquiera: quiénes ya eligieron (nunca a quién). */
