@@ -326,6 +326,21 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
           : result.isTie && " · ¡empate!"}
         {result.round === 2 && result.isTie && " · ¡sigue empatado!"}
         {result.wonByFirstRound && ` · empate: gana ${result.winners[0].name} por la primera vuelta`}
+        {result.chosen && (
+          <>
+            {` · empate: ${result.winners[0].name} elegido a dedo en la gala `}
+            <button
+              disabled={busy}
+              onClick={() =>
+                confirm(`¿Volver a dejar empatado "${award.title}"? En la gala se va a poder elegir de nuevo.`) &&
+                act({ action: "setTiebreak", award_id: award.id, candidate_id: null })
+              }
+              className="underline disabled:opacity-40"
+            >
+              deshacer
+            </button>
+          </>
+        )}
       </p>
       {result.round === 2 && (
         <div className="mb-4 space-y-1.5 rounded-2xl bg-gold/10 p-3">
@@ -389,8 +404,7 @@ function AwardVotes({ award, data, act, busy }: { award: Award; data: AllData; a
 
 /* ---------------- Segunda vuelta ---------------- */
 
-const versus = (os: Option[]) =>
-  os.length === 1 ? `${os[0].label} vs 🎲 otro al azar` : os.map((o) => o.label).join(" vs ");
+const versus = (os: Option[]) => os.map((o) => o.label).join(" vs ");
 
 function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boolean }) {
   const active = inRunoff(data);
@@ -408,14 +422,14 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
 
   function start() {
     if (preview.length === 0) {
-      alert("Todavía no hay votos para armar la segunda vuelta.");
+      alert("No hay ningún empate: no hace falta segunda vuelta.");
       return;
     }
     const list = preview.map((p) => `• ${p.award.title}: ${versus(p.finalists)}`).join("\n");
     const warn = active ? "\n\nOjo: se borran los votos que ya haya en la segunda vuelta actual." : "";
     if (
       confirm(
-        `¿Arrancar la segunda vuelta con los votos de ahora?\n\n${list}\n\nSe cierra la votación normal y todos pueden votar de nuevo solo entre estos finalistas.${warn}`,
+        `¿Arrancar la segunda vuelta con los votos de ahora?\n\n${list}\n\nSe cierra la votación normal y todos vuelven a votar, solo en estos premios y solo entre los empatados.${warn}`,
       )
     )
       act({ action: "startRunoff" });
@@ -436,8 +450,11 @@ function RunoffPanel({ data, act, busy }: { data: AllData; act: Act; busy: boole
       {!active ? (
         <>
           <p className="mb-3 text-sm text-ivory/80">
-            Todos vuelven a votar, pero solo entre los 2 más votados de cada premio (o más, si hay empate en el
-            segundo puesto). Si en un premio votaron a uno solo, se le suma un rival al azar. En vez de elegir al candidato, cada uno elige la mejor frase o video que mandaron para los finalistas, y eso suma para su candidato. En la gala, el &quot;¿Por qué ganó?&quot; muestra la más elegida. En los premios con nominados (Video y Sticker) pasan los 2 videos o stickers más votados.
+            Solo para los premios empatados: todos vuelven a votar, pero solo entre los que empataron en el primer
+            puesto. En vez de elegir al candidato, cada uno elige la mejor frase o video que mandaron para los
+            finalistas, y eso suma para su candidato; en la gala, el &quot;¿Por qué ganó?&quot; muestra la más elegida. En
+            los premios con nominados (Video y Sticker) se vota entre los videos o stickers empatados. Si sigue el
+            empate, en la gala se elige al ganador tocándolo en la tele.
           </p>
           {preview.length > 0 && (
             <ul className="mb-3 space-y-1 text-sm">

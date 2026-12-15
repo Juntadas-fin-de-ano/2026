@@ -104,12 +104,12 @@ No hay usuarios: alcanza con `ADMIN_KEY`.
 
 Cada premio tiene un campo **"Al votar se pide"** en /admin → Premios: *Solo voto (porque sí)*, *Frase*, *Video* o *Frase o video*. Si pide frase o video, es obligatorio para pasar al siguiente premio. Los videos se suben (hasta 50 MB); no hay imágenes ni links.
 
-**Premios con nominados** (Video y Sticker del año): con la opción *Elegir entre nominados*, los videos o stickers los carga el admin en **/admin → Nominados**, indicando de quién es cada uno. Al votar se elige un video o sticker y el voto suma para su dueño; en estos premios sí se puede votar lo propio. A la segunda vuelta pasan los 2 nominados más votados. Un premio sin nominados cargados no aparece en la votación.
+**Premios con nominados** (Video y Sticker del año): con la opción *Elegir entre nominados*, los videos o stickers los carga el admin en **/admin → Nominados**, indicando de quién es cada uno. Al votar se elige un video o sticker y el voto suma para su dueño; en estos premios sí se puede votar lo propio. Si hay empate, a la segunda vuelta pasan los nominados empatados. Un premio sin nominados cargados no aparece en la votación.
 
 ## Segunda vuelta
 
-En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y, para cada premio, deja como finalistas a los 2 más votados (si hay empate en el segundo puesto entran todos los empatados). Se cierra la votación normal y la página `/` pasa a modo desempate: por cada premio se muestran las frases y videos que mandaron en la primera vuelta para los finalistas, y cada uno elige el mejor; eso suma un voto para su candidato. Si un finalista no tiene ninguno, se lo puede votar igual. Si en un premio votaron a una sola persona, se le suma un rival elegido al azar. Los premios sin votos no entran.
+En **/admin → Votos → ⚔️ Segunda vuelta**, el botón **Armar segunda vuelta** toma los votos de ese momento y arma un desempate solo para los premios empatados en el primer puesto, con los empatados como finalistas (si no hay ningún empate, no se arma). Se cierra la votación normal y la página `/` pasa a modo desempate: por cada premio se muestran las frases y videos que mandaron en la primera vuelta para los finalistas, y cada uno elige el mejor; eso suma un voto para su candidato. Si un finalista no tiene ninguno, se lo puede votar igual.
 
 - En la gala, el ganador sale de la segunda vuelta (si alguien votó en ella); los nominados son los de la primera, y el "¿Por qué ganó?" muestra la frase o video más elegido en la segunda.
-- Si la segunda vuelta termina empatada, gana el que tuvo más votos en la primera. Si ahí también empataron, queda empate.
+- Si sigue el empate (o no se hizo segunda vuelta), en la revelación de la gala aparecen los empatados y se elige al ganador tocándolo en la tele (o con las teclas 1, 2…). La elección se guarda; desde **/admin → Votos** se puede deshacer.
 - Se puede cerrar/reabrir, rearmar con los votos actuales o cancelar (borra finalistas y votos del desempate).

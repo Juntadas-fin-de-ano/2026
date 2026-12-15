@@ -1,7 +1,7 @@
 import { CAPTION_MAX } from "@/lib/recap";
 import { isAdminKey } from "@/lib/adminAuth";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { optionsOf, pickFinalists } from "@/lib/results";
+import { pickFinalists } from "@/lib/results";
 import type { Award, Candidate, Nomination, Vote } from "@/lib/types";
 
 type Body =
@@ -24,6 +24,7 @@ type Body =
     }
   | { action: "deleteAward"; id: string }
   | { action: "startRunoff" }
+  | { action: "setTiebreak"; award_id: string; candidate_id: string | null }
   | { action: "setRunoffOpen"; open: boolean }
   | { action: "cancelRunoff" }
   | { action: "deleteRunoffVoterVotes"; voterName: string }
@@ -122,7 +123,7 @@ export async function POST(req: Request) {
       ({ error } = await sb.from("awards").delete().eq("id", body.id));
       break;
     case "startRunoff": {
-      // Arma los finalistas de todos los premios con los votos de este momento.
+      // Solo los premios empatados, y solo entre los empatados, con los votos de este momento.
       const [votes, candidates, awards, nominations] = await Promise.all([
         sb.from("votes").select("award_id,candidate_id,nomination_id"),
         sb.from("candidates").select("id,name,photo_url,sort_order").order("sort_order").order("name"),
@@ -137,15 +138,9 @@ export async function POST(req: Request) {
         nominations: (nominations.data ?? []) as Nomination[],
       };
       const rows = ((awards.data ?? []) as Award[]).flatMap((a) => {
-        const picked = pickFinalists(a, source);
-        // Si votaron a uno solo, se le suma un rival al azar.
-        if (picked.length === 1) {
-          const others = optionsOf(a, source).filter((o) => o.id !== picked[0].id);
-          if (others.length > 0) picked.push(others[Math.floor(Math.random() * others.length)]);
-        }
-        return picked.length >= 2 ? picked.map((option) => ({ award_id: a.id, option })) : [];
+        return pickFinalists(a, source).map((option) => ({ award_id: a.id, option }));
       });
-      if (rows.length === 0) return bad("Todavía no hay votos para armar la segunda vuelta.");
+      if (rows.length === 0) return bad("No hay ningún empate: no hace falta segunda vuelta.");
       ({ error } = await sb.from("runoff_votes").delete().not("id", "is", null));
       if (error) break;
       ({ error } = await sb.from("runoff_finalists").delete().not("award_id", "is", null));
@@ -168,7 +163,22 @@ export async function POST(req: Request) {
       }
       ({ error } = await sb
         .from("settings")
-        .upsert({ id: 1, runoff_open: true, voting_open: false, updated_at: now }));
+        .upsert({ id: 1, runoff_open: true, voting_open: false, tiebreaks: {}, updated_at: now }));
+      break;
+    }
+    case "setTiebreak": {
+      const uuid = /^[0-9a-f-]{36}$/i;
+      if (!uuid.test(body.award_id ?? "") || (body.candidate_id !== null && !uuid.test(body.candidate_id ?? "")))
+        return bad("Premio o candidato inválido.");
+      const current = await sb.from("settings").select("tiebreaks").eq("id", 1).maybeSingle();
+      if (current.error) {
+        error = current.error;
+        break;
+      }
+      const tiebreaks: Record<string, string> = { ...(current.data?.tiebreaks ?? {}) };
+      if (body.candidate_id) tiebreaks[body.award_id] = body.candidate_id;
+      else delete tiebreaks[body.award_id];
+      ({ error } = await sb.from("settings").upsert({ id: 1, tiebreaks, updated_at: now }));
       break;
     }
     case "setRunoffOpen":

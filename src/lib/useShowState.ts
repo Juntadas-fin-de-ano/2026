@@ -78,5 +78,23 @@ export function useShowState(adminKey: string) {
     [adminKey, awardsCount, recapCount, awards, done],
   );
 
-  return { data, error, recap, pos, go, reload };
+  /** Define un empate a mano: gana el candidato elegido (null lo vuelve a dejar empatado). */
+  const chooseWinner = useCallback(
+    (awardId: string, candidateId: string | null) => {
+      setData((d) => {
+        if (!d) return d;
+        const tiebreaks = { ...d.settings.tiebreaks };
+        if (candidateId) tiebreaks[awardId] = candidateId;
+        else delete tiebreaks[awardId];
+        return { ...d, settings: { ...d.settings, tiebreaks } };
+      });
+      adminCall(adminKey, { action: "setTiebreak", award_id: awardId, candidate_id: candidateId }).catch((e) => {
+        alert(e instanceof Error ? e.message : "No se pudo guardar el ganador");
+        void reload();
+      });
+    },
+    [adminKey, reload],
+  );
+
+  return { data, error, recap, pos, go, reload, chooseWinner };
 }

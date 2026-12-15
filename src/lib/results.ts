@@ -30,6 +30,8 @@ export interface AwardResult {
   isTie: boolean;
   /** Empataron en la segunda vuelta y lo definieron los votos de la primera. */
   wonByFirstRound: boolean;
+  /** Estaba empatado y el ganador se eligió a mano en la gala. */
+  chosen: boolean;
   /** Contenidos a mostrar en "¿Por qué ganó?": los de la primera vuelta, o el nominado ganador. */
   reasons: Vote[];
 }
@@ -70,11 +72,12 @@ const choiceOf = (award: Award) => (v: { candidate_id: string; nomination_id: st
  * con el segundo lugar. Si solo uno recibió votos devuelve solo a ese
  * (el servidor le suma un rival al azar). Si nadie votó, vacío.
  */
+/** Los empatados en el primer puesto, si los hay: van a la segunda vuelta. Vacío si hay un ganador claro. */
 export function pickFinalists(award: Award, data: VoteData): Option[] {
   const t = tallyOf(data.votes.filter((v) => v.award_id === award.id).map(choiceOf(award)), optionsOf(award, data));
-  if (t.length < 2) return t;
-  const cutoff = t[1].count;
-  return t.filter((x) => x.count >= cutoff);
+  const top = t.filter((x) => x.count > 0 && x.count === t[0].count);
+  // Dos videos de la misma persona empatados no son empate: gana igual.
+  return new Set(top.map((o) => o.candidate.id)).size > 1 ? top : [];
 }
 
 /** Los finalistas ya definidos de un premio (vacío si no está en segunda vuelta). */
@@ -114,6 +117,10 @@ export function computeAwardResult(award: Award, data: AllData): AwardResult {
     top = top.filter((o) => (first.get(o.id) ?? 0) === best);
     wonByFirstRound = top.length === 1;
   }
+  // Si siguió empatado y en la gala se eligió a uno, gana ese.
+  const pick = data.settings.tiebreaks?.[award.id];
+  const chosen = new Set(top.map((o) => o.candidate.id)).size > 1 && top.some((o) => o.candidate.id === pick);
+  if (chosen) top = top.filter((o) => o.candidate.id === pick);
   // Una persona puede tener dos nominados empatados: gana una sola vez.
   const winners = [...new Map(top.map((o) => [o.candidate.id, o.candidate])).values()];
 
@@ -127,6 +134,7 @@ export function computeAwardResult(award: Award, data: AllData): AwardResult {
     winners,
     isTie: winners.length > 1,
     wonByFirstRound,
+    chosen,
     reasons: award.nominated
       ? top.flatMap(nomineeAsReason)
       : voteReasons(awardVotes, winners, round === 2 ? awardRunoff : []),

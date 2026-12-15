@@ -355,8 +355,15 @@ function WinnerPhoto({ candidate, size, delay = 0 }: { candidate: Candidate; siz
   );
 }
 
-export function RevealScene({ result }: { result: AwardResult }) {
-  const { winners, isTie, award } = result;
+export function RevealScene({
+  result,
+  onPick,
+}: {
+  result: AwardResult;
+  /** Si hay empate, se toca al ganador (o se aprieta 1, 2…). */
+  onPick?: (candidateId: string) => void;
+}) {
+  const { winners, isTie, award, chosen } = result;
 
   useEffect(() => {
     if (winners.length === 0) {
@@ -401,12 +408,25 @@ export function RevealScene({ result }: { result: AwardResult }) {
           animate={{ opacity: 1 }}
           transition={{ delay: 0.8 }}
         >
-          {award.title}: se lo reparten
+          {onPick ? `${award.title}: ¿quién se lo lleva? Tocá al ganador` : `${award.title}: se lo reparten`}
         </motion.p>
         <div className="flex items-start justify-center gap-[5vw]">
           {winners.map((w, i) => (
-            <div key={w.id} className="flex flex-col items-center">
-              <WinnerPhoto candidate={w} size={size} delay={0.9 + i * 0.35} />
+            <button
+              key={w.id}
+              type="button"
+              disabled={!onPick}
+              aria-label={`Gana ${w.name}`}
+              onClick={(e) => {
+                // Que el clic no avance la gala.
+                e.stopPropagation();
+                onPick?.(w.id);
+              }}
+              className="group flex flex-col items-center rounded-[4vh] p-[2vh] transition enabled:cursor-pointer enabled:hover:bg-gold/10 enabled:focus-visible:bg-gold/10 enabled:focus-visible:outline-none"
+            >
+              <div className="transition duration-300 group-enabled:group-hover:scale-105">
+                <WinnerPhoto candidate={w} size={size} delay={0.9 + i * 0.35} />
+              </div>
               <motion.div
                 className="mt-[4vh] font-display text-[clamp(2rem,7vh,12rem)] leading-none italic text-gold"
                 initial={{ opacity: 0, y: "3vh" }}
@@ -415,7 +435,17 @@ export function RevealScene({ result }: { result: AwardResult }) {
               >
                 {w.name}
               </motion.div>
-            </div>
+              {onPick && (
+                <motion.span
+                  className="mt-[2vh] rounded-full border border-gold/50 px-[1.2em] py-[0.3em] text-[clamp(0.9rem,2.4vh,4rem)] font-semibold text-gold/90 transition group-hover:bg-gold group-hover:text-ink"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 2.2 + i * 0.35 }}
+                >
+                  {i + 1} · Gana {w.name}
+                </motion.span>
+              )}
+            </button>
           ))}
         </div>
       </SceneWrap>
@@ -432,6 +462,7 @@ export function RevealScene({ result }: { result: AwardResult }) {
         transition={{ delay: 0.3 }}
       >
         {award.emoji} {award.title}
+        {chosen && <span className="text-gold"> · desempatado a dedo ☝️</span>}
       </motion.div>
       <WinnerPhoto candidate={w} size="46vh" />
       <h1 className="mt-[5vh] font-display text-[clamp(4rem,16vh,28rem)] leading-[0.9] font-semibold italic">

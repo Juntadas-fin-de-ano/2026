@@ -247,7 +247,7 @@ export function ControlApp({ adminKey }: { adminKey: string }) {
             className="mt-3 rounded-3xl border border-wine/70 bg-wine/20 p-4"
           >
             <div className="mb-2 text-xs tracking-[0.25em] text-red-200/80 uppercase">
-              Solo para vos · {r.isTie ? "Empate" : "Gana"}
+              Solo para vos · {r.isTie ? "Empate: elegí al ganador tocándolo en la tele" : r.chosen ? "Gana a dedo" : "Gana"}
               {r.round === 2 && (r.wonByFirstRound ? " · empate, definió la primera vuelta" : " · en segunda vuelta")}
             </div>
             {r.winners.length === 0 ? (

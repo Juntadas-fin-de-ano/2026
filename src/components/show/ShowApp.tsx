@@ -17,7 +17,7 @@ import { RecapScene } from "./RecapScene";
 import type { RecapSlide } from "@/lib/recap";
 
 export function ShowApp({ adminKey }: { adminKey: string }) {
-  const { data, error, recap, pos, go, reload } = useShowState(adminKey);
+  const { data, error, recap, pos, go, reload, chooseWinner } = useShowState(adminKey);
   const [started, setStarted] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
 
@@ -55,6 +55,13 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
         else if (e.code === "KeyF") toggleFullscreen();
         return;
       }
+      // Empate en la revelación: 1, 2… elige al ganador.
+      const tied = results[pos.award];
+      const n = Number(e.key);
+      if (stepName(pos.step) === "reveal" && tied?.isTie && n >= 1 && n <= tied.winners.length) {
+        chooseWinner(tied.award.id, tied.winners[n - 1].id);
+        return;
+      }
       if (["Space", "ArrowRight", "PageDown", "Enter", "ArrowDown"].includes(e.code)) {
         e.preventDefault();
         next();
@@ -71,7 +78,7 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [started, next, prev, go, pos, total, allDone]);
+  }, [started, next, prev, go, pos, total, allDone, results, chooseWinner]);
 
   // Esconder el cursor tras 2.5 s quieto.
   useEffect(() => {
@@ -139,7 +146,15 @@ export function ShowApp({ adminKey }: { adminKey: string }) {
             ) : final ? (
               <FinalScene key={sceneKey} results={results} />
             ) : current ? (
-              <Scene key={sceneKey} result={current} index={pos.award} total={total} step={step} onAuto={next} />
+              <Scene
+                key={sceneKey}
+                result={current}
+                index={pos.award}
+                total={total}
+                step={step}
+                onAuto={next}
+                onPick={(candidateId) => chooseWinner(current.award.id, candidateId)}
+              />
             ) : null}
           </AnimatePresence>
           <Preloader
@@ -164,12 +179,14 @@ function Scene({
   total,
   step,
   onAuto,
+  onPick,
 }: {
   result: AwardResult;
   index: number;
   total: number;
   step: ReturnType<typeof stepName>;
   onAuto: () => void;
+  onPick: (candidateId: string) => void;
 }) {
   switch (step) {
     case "intro":
@@ -179,7 +196,7 @@ function Scene({
     case "drumroll":
       return <DrumrollScene onDone={onAuto} />;
     case "reveal":
-      return <RevealScene result={result} />;
+      return <RevealScene result={result} onPick={onPick} />;
     case "why":
       return <WhyScene result={result} />;
     case "description":

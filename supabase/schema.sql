@@ -64,6 +64,8 @@ create table if not exists public.settings (
 insert into public.settings (id) values (1) on conflict (id) do nothing;
 
 alter table public.settings add column if not exists show_done uuid[] not null default '{}';
+-- Empates que se definieron a mano en la gala: id del premio -> id del candidato elegido.
+alter table public.settings add column if not exists tiebreaks jsonb not null default '{}'::jsonb;
 
 -- ---------- RLS ----------
 -- La anon key (la que está en el navegador) solo puede leer candidatos,

@@ -77,6 +77,8 @@ export interface Settings {
   show_step: number;
   /** Premios ya entregados en la gala (se ven con el ganador en el mapa). */
   show_done: string[];
+  /** Empates definidos a mano en la gala: id del premio -> id del candidato elegido. */
+  tiebreaks: Record<string, string>;
 }
 
 /** Una foto o un video del rewind del año. */
