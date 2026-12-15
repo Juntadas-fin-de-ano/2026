@@ -194,7 +194,7 @@ export function AmigoApp() {
                     <textarea
                       value={draft.clue}
                       maxLength={CLUE_MAX}
-                      rows={5}
+                      rows={7}
                       placeholder="Ej.: Soy quien siempre llega tarde pero trae el hielo…"
                       onChange={(e) => set({ clue: e.target.value.replace(/\n/g, " ") })}
                       className="w-full resize-none rounded-2xl border border-gold/25 bg-ink px-4 py-3 text-lg outline-none focus:border-gold"

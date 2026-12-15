@@ -238,14 +238,16 @@ function ClueScene({ clue, recipient }: { clue: string; recipient: Candidate }) 
       stop();
     };
   }, [clue]);
-  const size = clue.length > 180 ? "6vh" : clue.length > 90 ? "8vh" : "11vh";
+  // Hasta 1000 letras: cuanto más larga, más chica, para que entre en la pantalla.
+  const size =
+    clue.length > 700 ? "3.4vh" : clue.length > 450 ? "4.2vh" : clue.length > 280 ? "5vh" : clue.length > 180 ? "6vh" : clue.length > 90 ? "8vh" : "11vh";
   return (
     <SceneWrap>
       <Kicker>La pista para {recipient.name}</Kicker>
       <div className="relative mt-[6vh] max-w-[80vw]">
         <span className="absolute -top-[10vh] -left-[5vw] font-display text-[32vh] leading-none text-gold/25">“</span>
         <motion.blockquote
-          className="relative font-display leading-[1.08] italic text-ivory text-balance"
+          className={`relative font-display italic text-ivory text-balance ${clue.length > 280 ? "leading-[1.25]" : "leading-[1.08]"}`}
           style={{ fontSize: `clamp(2rem, ${size}, 18rem)` }}
           initial={{ opacity: 0, y: "3vh", filter: "blur(1vh)" }}
           animate={{ opacity: 1, y: 0, filter: "blur(0vh)" }}

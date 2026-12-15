@@ -369,5 +369,7 @@ create table if not exists public.secret_gifts (
   check (giver_id <> recipient_id)
 );
 alter table public.secret_gifts enable row level security;
+alter table public.secret_gifts drop constraint if exists secret_gifts_clue_check;
+alter table public.secret_gifts add constraint secret_gifts_clue_check check (char_length(clue) between 3 and 1000);
 -- Qué le regala (opcional): se ve en la gala cuando se descubre quién es.
 alter table public.secret_gifts add column if not exists description text check (char_length(description) <= 200);
